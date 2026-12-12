@@ -15,7 +15,7 @@ struct PrivateHeaderKitProgressRenderingTests {
             .init(
                 runID: .init(rawValue: "run-artifacts"),
                 status: .completed,
-                targetCounts: .init(total: 1, completed: 1),
+                targetCounts: .init(statuses: [.completed]),
                 artifactCounts: .init(artifacts: paths.map { .init(rawValue: $0) }),
                 artifactDirectory: URL(fileURLWithPath: "/tmp/generated-headers/source"),
                 stateDatabaseURL: URL(fileURLWithPath: "/tmp/generation.sqlite")
@@ -111,7 +111,7 @@ struct PrivateHeaderKitProgressRenderingTests {
             .init(
                 runID: .init(rawValue: "run-capsule"),
                 status: .partial,
-                targetCounts: .init(total: 1, partial: 1),
+                targetCounts: .init(statuses: [.partial]),
                 artifactCounts: .init(artifacts: []),
                 artifactDirectory: URL(fileURLWithPath: "/tmp/generated-headers/source"),
                 stateDatabaseURL: URL(fileURLWithPath: "/tmp/generation.sqlite"),
@@ -177,7 +177,7 @@ struct PrivateHeaderKitProgressRenderingTests {
                 .init(
                     runID: .init(rawValue: "run-001"),
                     status: .failed,
-                    targetCounts: .init(total: 2, completed: 1, failed: 1),
+                    targetCounts: .init(statuses: [.completed, .failed]),
                     artifactCounts: .init(artifacts: []),
                     artifactDirectory: URL(fileURLWithPath: "/tmp/generated-headers/source"),
                     stateDatabaseURL: URL(fileURLWithPath: "/tmp/generation.sqlite")
@@ -225,7 +225,7 @@ struct PrivateHeaderKitProgressRenderingTests {
                 .init(
                     runID: .init(rawValue: "run-001"),
                     status: .completed,
-                    targetCounts: .init(total: 1, completed: 1),
+                    targetCounts: .init(statuses: [.completed]),
                     artifactCounts: .init(artifacts: []),
                     artifactDirectory: URL(fileURLWithPath: "/tmp/generated-headers/source"),
                     stateDatabaseURL: URL(fileURLWithPath: "/tmp/generation.sqlite")
@@ -262,7 +262,7 @@ struct PrivateHeaderKitProgressRenderingTests {
                 .init(
                     runID: .init(rawValue: "run-001"),
                     status: .failed,
-                    targetCounts: .init(total: 1, failed: 1),
+                    targetCounts: .init(statuses: [.failed]),
                     artifactCounts: .init(artifacts: []),
                     artifactDirectory: URL(fileURLWithPath: "/tmp/generated-headers/source"),
                     stateDatabaseURL: URL(fileURLWithPath: "/tmp/generation.sqlite")

@@ -81,7 +81,7 @@ struct PreparedGeneration: Sendable {
     func run(
         _ continuation: PrivateHeaderGeneration.Continuation,
         progressReporter: @escaping PrivateHeaderGeneration.GenerationExecutor.ProgressReporter
-    ) async throws -> PrivateHeaderGeneration.Result {
+    ) async throws -> PrivateHeaderGeneration.RunSummary {
         try await executor.run(
             preparedPlan.withContinuation(continuation),
             progressReporter: progressReporter
@@ -108,13 +108,13 @@ struct PreparedGeneration: Sendable {
             )
             clearScreen?()
             renderPrivateHeaderKitRunSummary(
-                result.summary,
-                sourceDisplayName: result.plan.source.label.displayName,
+                result,
+                sourceDisplayName: request.source.label.displayName,
                 targetQuery: targetQuery,
                 title: "Generation completed",
                 outputLogger: console.output
             )
-            return GenerationOutcome(exitCode: 0, runStatus: result.summary.status)
+            return GenerationOutcome(exitCode: 0, runStatus: result.status)
         } catch let error as PrivateHeaderGeneration.GenerationError {
             let cancellationRequested = Task.isCancelled
             if cancellationRequested {

@@ -36,8 +36,7 @@ struct PrivateHeaderGenerationExecutorTests {
     #expect(result.artifactCounts.objectiveCHeaders == (primaryFile == "Generated.h" ? 1 : 0))
     #expect(result.artifactCounts.swiftInterfaces == (primaryFile == "Generated.swiftinterface" ? 1 : 0))
     #expect(result.artifactCounts.symbolLists == 1)
-    #expect(result.summary.artifactCounts == result.artifactCounts)
-    #expect(result.summary.status == .completed)
+    #expect(result.status == .completed)
     #expect(try fixture.readLiveHeader(framework: "Old") == "old")
   }
 
@@ -80,7 +79,7 @@ struct PrivateHeaderGenerationExecutorTests {
       ).run(plan: fixture.plan(.allAvailable))
       Issue.record("expected interruption")
     } catch PrivateHeaderGeneration.GenerationError.runInterrupted(let interruption) {
-      #expect(interruption.summary.targetCounts.completed == 1)
+      #expect(interruption.targetCounts.completed == 1)
     }
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "targeted", additionalHeaderName: "Additional.h"),
@@ -117,7 +116,7 @@ struct PrivateHeaderGenerationExecutorTests {
       ).run(plan: fixture.plan(.allAvailable))
       Issue.record("expected interruption")
     } catch PrivateHeaderGeneration.GenerationError.runInterrupted(let interruption) {
-      #expect(interruption.summary.targetCounts.completed == 1)
+      #expect(interruption.targetCounts.completed == 1)
     }
     if repairedTarget == "Delta" { try fixture.createFramework("Delta.framework") }
     _ = try await fixture.executor(
@@ -893,7 +892,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runner: RecordingRunner(contents: content, primaryHeaderName: "Foo.symbols.tsv"),
       runID: "symbols-one"
     ).run(plan: plan)
-    #expect(first.summary.status == .completed)
+    #expect(first.status == .completed)
     #expect(first.artifactCounts.objectiveCHeaders == 0)
     #expect(first.artifactCounts.swiftInterfaces == 0)
     #expect(first.artifactCounts.symbolLists == 1)
@@ -951,8 +950,8 @@ struct PrivateHeaderGenerationExecutorTests {
         )
     }
     let interrupted = try #require(interruption)
-    #expect(interrupted.summary.status == .interrupted)
-    #expect(interrupted.summary.targetCounts.completed == 1)
+    #expect(interrupted.status == .interrupted)
+    #expect(interrupted.targetCounts.completed == 1)
     #expect(try fixture.readLiveHeader() == "published")
 
     let runner = RecordingRunner(contents: "next")
@@ -1003,7 +1002,7 @@ struct PrivateHeaderGenerationExecutorTests {
       Issue.record("failing target unexpectedly completed")
       return
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
-      summary = failure.summary
+      summary = failure
     }
 
     let maximumPresented =
@@ -1054,15 +1053,15 @@ struct PrivateHeaderGenerationExecutorTests {
       _ = try await fixture.executor(runner: firstRunner, runID: "run-one-failure").run(plan: plan)
       Issue.record("failing target unexpectedly completed")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
-      #expect(failure.summary.status == .partial)
-      #expect(failure.summary.targetCounts.completed == 2)
-      #expect(failure.summary.targetCounts.partial == 1)
-      #expect(failure.summary.artifactCounts.objectiveCHeaders == 2)
-      #expect(failure.summary.targetCounts.pending == 0)
-      #expect(failure.summary.targetCounts.running == 0)
-      #expect(failure.failedTargetIDs == ["framework:Bar.framework"])
-      #expect(failure.summary.targetFailures.map(\.displayName) == ["Bar"])
-      #expect(failure.summary.targetFailures.first?.message == "helper failed")
+      #expect(failure.status == .partial)
+      #expect(failure.targetCounts.completed == 2)
+      #expect(failure.targetCounts.partial == 1)
+      #expect(failure.artifactCounts.objectiveCHeaders == 2)
+      #expect(failure.targetCounts.pending == 0)
+      #expect(failure.targetCounts.running == 0)
+      #expect(failure.targetFailures.map(\.targetID) == ["framework:Bar.framework"])
+      #expect(failure.targetFailures.map(\.displayName) == ["Bar"])
+      #expect(failure.targetFailures.first?.message == "helper failed")
     }
 
     #expect(await firstRunner.invocationCount == 3)
@@ -1098,10 +1097,10 @@ struct PrivateHeaderGenerationExecutorTests {
         .run(plan: try fixture.plan(.allAvailable))
       Issue.record("target with a stray header unexpectedly completed")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
-      #expect(failure.failedTargetIDs == ["framework:Bar.framework"])
-      #expect(failure.summary.targetCounts.completed == 1)
+      #expect(failure.targetFailures.map(\.targetID) == ["framework:Bar.framework"])
+      #expect(failure.targetCounts.completed == 1)
       #expect(
-        failure.summary.targetFailures.first?.message?.contains(
+        failure.targetFailures.first?.message?.contains(
           "outside the target's output directory"
         ) == true
       )
@@ -1128,13 +1127,13 @@ struct PrivateHeaderGenerationExecutorTests {
         .run(plan: try fixture.plan(.query("Foo"), continuation: .restart))
       Issue.record("partial run unexpectedly returned success")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
-      #expect(failure.summary.runID == .init(rawValue: "run-002"))
-      #expect(failure.summary.status == .partial)
-      #expect(failure.summary.targetCounts.partial == 1)
-      #expect(failure.summary.artifactCounts == .init(artifacts: []))
-      #expect(failure.summary.artifactDirectory == fixture.liveURL)
-      #expect(failure.summary.stateDatabaseURL == fixture.databaseURL)
-      #expect(failure.failedTargetIDs == ["framework:Foo.framework"])
+      #expect(failure.runID == .init(rawValue: "run-002"))
+      #expect(failure.status == .partial)
+      #expect(failure.targetCounts.partial == 1)
+      #expect(failure.artifactCounts == .init(artifacts: []))
+      #expect(failure.artifactDirectory == fixture.liveURL)
+      #expect(failure.stateDatabaseURL == fixture.databaseURL)
+      #expect(failure.targetFailures.map(\.targetID) == ["framework:Foo.framework"])
     }
 
     #expect(try fixture.readLiveHeader() == "old")
@@ -1177,10 +1176,10 @@ struct PrivateHeaderGenerationExecutorTests {
         _ = try await executor.run(plan: try fixture.plan(.query("Foo")))
         Issue.record("raw helper failure unexpectedly returned success")
       } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
-        #expect(failure.summary.status == testCase.runStatus)
-        #expect(failure.summary.targetFailures.count == 1)
-        #expect(failure.summary.targetFailures.first?.status == testCase.targetStatus)
-        #expect(failure.summary.targetFailures.first?.message == capsule)
+        #expect(failure.status == testCase.runStatus)
+        #expect(failure.targetFailures.count == 1)
+        #expect(failure.targetFailures.first?.status == testCase.targetStatus)
+        #expect(failure.targetFailures.first?.message == capsule)
       }
 
       let snapshot = try await fixture.latestRun()
@@ -1201,7 +1200,7 @@ struct PrivateHeaderGenerationExecutorTests {
         .run(plan: try fixture.plan(.query("Foo")))
       Issue.record("failed run unexpectedly returned success")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
-      #expect(failure.summary.status == .failed)
+      #expect(failure.status == .failed)
     }
 
     #expect(!FileManager.default.fileExists(atPath: fixture.liveHeaderURL().path))
@@ -1232,9 +1231,9 @@ struct PrivateHeaderGenerationExecutorTests {
         )
       )
       Issue.record("producer version mismatch unexpectedly completed")
-    } catch let PrivateHeaderGeneration.GenerationError.infrastructureFailed(failure) {
-      #expect(failure.message.contains("expected v1.0.0, actual v0.9.0"))
-      #expect(failure.summary.status == .failed)
+    } catch let PrivateHeaderGeneration.GenerationError.infrastructureFailed(failure, message) {
+      #expect(message.contains("expected v1.0.0, actual v0.9.0"))
+      #expect(failure.status == .failed)
     }
 
     #expect(await runner.invocationCount == 1)
@@ -1262,9 +1261,9 @@ struct PrivateHeaderGenerationExecutorTests {
         )
       )
       Issue.record("raw helper contract failure unexpectedly completed")
-    } catch let PrivateHeaderGeneration.GenerationError.infrastructureFailed(failure) {
-      #expect(failure.message.contains("unsupported schema"))
-      #expect(failure.summary.status == .failed)
+    } catch let PrivateHeaderGeneration.GenerationError.infrastructureFailed(failure, message) {
+      #expect(message.contains("unsupported schema"))
+      #expect(failure.status == .failed)
     }
 
     #expect(await runner.invocationCount == 1)
@@ -1290,10 +1289,10 @@ struct PrivateHeaderGenerationExecutorTests {
         })
       Issue.record("interrupted run unexpectedly returned success")
     } catch let PrivateHeaderGeneration.GenerationError.runInterrupted(interruption) {
-      #expect(interruption.summary.status == .interrupted)
-      #expect(interruption.summary.targetCounts.completed == 1)
-      #expect(interruption.summary.targetCounts.interrupted == 1)
-      #expect(interruption.summary.artifactCounts.objectiveCHeaders == 1)
+      #expect(interruption.status == .interrupted)
+      #expect(interruption.targetCounts.completed == 1)
+      #expect(interruption.targetCounts.interrupted == 1)
+      #expect(interruption.artifactCounts.objectiveCHeaders == 1)
     }
 
     #expect(await runner.invocationCount == 2)
@@ -1330,7 +1329,7 @@ struct PrivateHeaderGenerationExecutorTests {
     let capturedInterruption = await captureInterruption {
       try await fixture.executor(runner: runner, runID: "run-after-raw-cancel").run(plan: plan)
     }
-    #expect(try #require(capturedInterruption).summary.targetCounts.interrupted == 1)
+    #expect(try #require(capturedInterruption).targetCounts.interrupted == 1)
     #expect(!FileManager.default.fileExists(atPath: fixture.liveHeaderURL().path))
   }
 }
@@ -1377,8 +1376,8 @@ private final class LiveArtifactObservation: @unchecked Sendable {
 }
 
 private func captureInterruption(
-  operation: @escaping @Sendable () async throws -> PrivateHeaderGeneration.Result
-) async -> PrivateHeaderGeneration.RunInterruption? {
+  operation: @escaping @Sendable () async throws -> PrivateHeaderGeneration.RunSummary
+) async -> PrivateHeaderGeneration.RunSummary? {
   await Task {
     do {
       _ = try await operation()
@@ -1497,7 +1496,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
   fileprivate func run(
     plan: PrivateHeaderGeneration.Plan,
     progressReporter: ProgressReporter? = nil
-  ) async throws -> PrivateHeaderGeneration.Result {
+  ) async throws -> PrivateHeaderGeneration.RunSummary {
     let preparedPlan = try await prepare(plan)
     return try await run(preparedPlan, progressReporter: progressReporter)
   }

@@ -139,44 +139,27 @@ extension PrivateHeaderGeneration {
   }
 
   package struct TargetCounts: Equatable, Hashable, Sendable {
-    package let total: Int
-    package let pending: Int
-    package let running: Int
-    package let skipped: Int
-    package let completed: Int
-    package let partial: Int
-    package let failed: Int
-    package let interrupted: Int
+    package var total: Int { completed + skipped + unfinished }
+    package private(set) var pending = 0
+    package private(set) var running = 0
+    package private(set) var skipped = 0
+    package private(set) var completed = 0
+    package private(set) var partial = 0
+    package private(set) var failed = 0
+    package private(set) var interrupted = 0
 
-    package init(targets: [TargetAttemptSnapshot]) {
-      total = targets.count
-      pending = targets.count { $0.status == .pending }
-      running = targets.count { $0.status == .running }
-      skipped = targets.count { $0.status == .skipped }
-      completed = targets.count { $0.status == .completed }
-      partial = targets.count { $0.status == .partial }
-      failed = targets.count { $0.status == .failed }
-      interrupted = targets.count { $0.status == .interrupted }
-    }
-
-    package init(
-      total: Int = 0,
-      pending: Int = 0,
-      running: Int = 0,
-      skipped: Int = 0,
-      completed: Int = 0,
-      partial: Int = 0,
-      failed: Int = 0,
-      interrupted: Int = 0
-    ) {
-      self.total = total
-      self.pending = pending
-      self.running = running
-      self.skipped = skipped
-      self.completed = completed
-      self.partial = partial
-      self.failed = failed
-      self.interrupted = interrupted
+    package init(statuses: some Sequence<RunTargetStatus>) {
+      for status in statuses {
+        switch status {
+        case .pending: pending += 1
+        case .running: running += 1
+        case .skipped: skipped += 1
+        case .completed: completed += 1
+        case .partial: partial += 1
+        case .failed: failed += 1
+        case .interrupted: interrupted += 1
+        }
+      }
     }
 
     package var unfinished: Int {
@@ -194,7 +177,7 @@ extension PrivateHeaderGeneration {
     package let status: RunStatus
     package let targets: [TargetAttemptSnapshot]
 
-    package var counts: TargetCounts { TargetCounts(targets: targets) }
+    package var counts: TargetCounts { TargetCounts(statuses: targets.lazy.map(\.status)) }
 
     package var publishedArtifactCounts: ArtifactCounts {
       // Only completed attempts replace the published files; partial attempts do not.
@@ -215,20 +198,7 @@ extension PrivateHeaderGeneration {
     package let updatedAt: Date
     package let targets: [ResumeTargetDecision]
 
-    package var counts: TargetCounts {
-      TargetCounts(
-        targets: targets.map {
-          TargetAttemptSnapshot(
-            targetID: $0.targetID,
-            displayName: $0.targetID,
-            kind: "",
-            status: $0.status,
-            artifacts: [],
-            failureSummary: nil
-          )
-        }
-      )
-    }
+    package var counts: TargetCounts { TargetCounts(statuses: targets.lazy.map(\.status)) }
 
     package var isUnfinished: Bool {
       targets.contains(where: \.shouldRun)

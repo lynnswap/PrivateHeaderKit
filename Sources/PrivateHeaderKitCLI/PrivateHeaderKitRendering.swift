@@ -325,37 +325,36 @@ func renderPrivateHeaderKitGenerationError(
     outputLogger: PrivateHeaderKitOutputLogger
 ) -> PrivateHeaderGeneration.RunStatus? {
     switch error {
-    case .runFailed(let failure):
+    case .runFailed(let summary):
         screenClearer?()
         renderPrivateHeaderKitRunSummary(
-            failure.summary,
+            summary,
             sourceDisplayName: sourceDisplayName,
             targetQuery: targetQuery,
             title: "Generation completed with failures",
-            failedTargetIDs: failure.failedTargetIDs,
             outputLogger: outputLogger
         )
-        return failure.summary.status
-    case .runInterrupted(let interruption):
+        return summary.status
+    case .runInterrupted(let summary):
         renderPrivateHeaderKitRunSummary(
-            interruption.summary,
+            summary,
             sourceDisplayName: sourceDisplayName,
             targetQuery: targetQuery,
             title: "Generation interrupted",
             outputLogger: outputLogger
         )
-        return interruption.summary.status
-    case .infrastructureFailed(let failure):
+        return summary.status
+    case .infrastructureFailed(let summary, let message):
         screenClearer?()
         renderPrivateHeaderKitRunSummary(
-            failure.summary,
+            summary,
             sourceDisplayName: sourceDisplayName,
             targetQuery: targetQuery,
             title: "Generation stopped",
-            infrastructureMessage: failure.message,
+            infrastructureMessage: message,
             outputLogger: outputLogger
         )
-        return failure.summary.status
+        return summary.status
     case .resumeRequired:
         outputLogger("error: \(error.description)")
         outputLogger("rerun with `--resume` to continue or `--fresh` to restart")
@@ -371,7 +370,6 @@ func renderPrivateHeaderKitRunSummary(
     sourceDisplayName: String,
     targetQuery: String,
     title: String,
-    failedTargetIDs: [String] = [],
     infrastructureMessage: String? = nil,
     outputLogger: PrivateHeaderKitOutputLogger
 ) {
@@ -421,12 +419,6 @@ func renderPrivateHeaderKitRunSummary(
             if let message = failure.message {
                 outputLogger("    \(concisePrivateHeaderKitDiagnostic(message))")
             }
-        }
-    } else if !failedTargetIDs.isEmpty {
-        outputLogger("")
-        outputLogger("Failed targets")
-        for targetID in failedTargetIDs.prefix(20) {
-            outputLogger("  \(targetID)")
         }
     }
     if !summary.warnings.isEmpty {

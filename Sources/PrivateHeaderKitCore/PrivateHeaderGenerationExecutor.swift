@@ -125,7 +125,7 @@ extension PrivateHeaderGeneration {
     package func run(
       _ preparedPlan: PreparedPlan,
       progressReporter: ProgressReporter? = nil
-    ) async throws -> Result {
+    ) async throws -> RunSummary {
       let plan = preparedPlan.plan
       guard let helperURLs = plan.options.helperURLs else {
         throw GenerationError.missingExecutionConfiguration("helperURLs")
@@ -211,7 +211,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     executionMode: Generation.RawDumping.ExecutionMode,
     store: GenerationStore,
     progressReporter: ProgressReporter?
-  ) async throws -> Generation.Result {
+  ) async throws -> Generation.RunSummary {
     let plan = preparedPlan.plan
     let targets = preparedPlan.selectedTargets
     let targetIDs = preparedPlan.selectedTargetIDs
@@ -372,30 +372,17 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     progressReporter?(.runFinished(summary))
 
     if snapshot.status == .interrupted {
-      throw Generation.GenerationError.runInterrupted(.init(summary: summary))
+      throw Generation.GenerationError.runInterrupted(summary)
     }
     if let infrastructureError {
       throw Generation.GenerationError.infrastructureFailed(
-        .init(summary: summary, message: String(describing: infrastructureError))
+        summary, message: String(describing: infrastructureError)
       )
     }
-    let failedTargetIDs = snapshot.targets
-      .filter { $0.status != .completed && $0.status != .skipped }
-      .map(\.targetID)
-    if !failedTargetIDs.isEmpty {
-      throw Generation.GenerationError.runFailed(
-        .init(summary: summary, failedTargetIDs: failedTargetIDs)
-      )
+    if !summary.targetFailures.isEmpty {
+      throw Generation.GenerationError.runFailed(summary)
     }
-    return Generation.Result(
-      plan: plan,
-      artifactDirectory: plan.artifactDirectory,
-      runID: runID,
-      stateDatabaseURL: plan.databaseURL,
-      targetCounts: snapshot.counts,
-      artifactCounts: snapshot.publishedArtifactCounts,
-      warnings: warnings
-    )
+    return summary
   }
 
   /// Replaces the target's published files with a completed attempt's staged files.
