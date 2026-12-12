@@ -13,22 +13,22 @@ import Testing
         let unrelated = try fixture.bundle(name: "Other", identifier: "com.example.Other")
         fixture.bundles.append(unrelated)
         fixture.processes = [fixture.process(pid: 100, name: "Sample"), fixture.process(pid: 200, name: "Other")]
-        let report = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
-        #expect(report.application.processIdentifier == 100)
-        #expect(report.application.bundleIdentifier == "com.example.Sample")
-        #expect(report.application.version == "1.2.3")
-        #expect(report.application.build == "45")
+        let application = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
+        #expect(application.processIdentifier == 100)
+        #expect(application.bundleIdentifier == "com.example.Sample")
+        #expect(application.version == "1.2.3")
+        #expect(application.build == "45")
         #expect(fixture.inspectedPIDs == [100])
     }
 
     @Test func pidSelectionReadsOnlySelectedProcessAndBundleMetadata() throws {
         let fixture = try RunningApplicationFixture()
         defer { fixture.remove() }
-        let report = try fixture.resolver(
+        let application = try fixture.resolver(
             processProvider: { throw FixtureFailure.unexpected },
             bundleProvider: { throw FixtureFailure.unexpected }
         ).resolve(.processIdentifier(100))
-        #expect(report.application.mainImage.uuid == fixture.uuid)
+        #expect(application.mainImage.uuid == fixture.uuid)
         #expect(fixture.inspectedPIDs == [100])
         #expect(fixture.readURLs == [fixture.applicationBundle.appending(path: "Info.plist")])
     }
@@ -38,8 +38,8 @@ import Testing
         defer { fixture.remove() }
         fixture.processes = [fixture.process(pid: 100, name: "Sample"), fixture.process(pid: 200, name: "Sam")]
         fixture.processFailures[200] = FixtureFailure.unreadable
-        let report = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
-        #expect(report.application.processIdentifier == 100)
+        let application = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
+        #expect(application.processIdentifier == 100)
         #expect(fixture.inspectedPIDs == [100])
     }
 
@@ -49,8 +49,8 @@ import Testing
         let unreadable = fixture.directory.appending(path: "Unreadable.app")
         fixture.bundles.append(unreadable)
         fixture.unreadablePlists.insert(unreadable.appending(path: "Info.plist"))
-        let report = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
-        #expect(report.application.processIdentifier == 100)
+        let application = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
+        #expect(application.processIdentifier == 100)
     }
 
     @Test func unreadableSelectedProcessKeepsItsUnderlyingFailure() throws {
@@ -86,9 +86,9 @@ import Testing
         let fixture = try RunningApplicationFixture()
         defer { fixture.remove() }
         fixture.prependDylib = true
-        let report = try fixture.resolver().resolve(.processIdentifier(100))
-        #expect(report.application.mainImage.fileType == 2)
-        #expect(report.application.mainImage.uuid == fixture.uuid)
+        let application = try fixture.resolver().resolve(.processIdentifier(100))
+        #expect(application.mainImage.fileType == 2)
+        #expect(application.mainImage.uuid == fixture.uuid)
     }
 
     @Test func inventoryPidMismatchIsRejectedBeforeBundleReads() throws {
@@ -126,8 +126,8 @@ import Testing
         let fixture = try RunningApplicationFixture(executableName: "LongApplicationExecutable")
         defer { fixture.remove() }
         fixture.processes = [fixture.process(pid: 100, name: "LongApplicationE")]
-        let report = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
-        #expect(report.application.executableName == "LongApplicationExecutable")
+        let application = try fixture.resolver().resolve(.bundleIdentifier("com.example.Sample"))
+        #expect(application.executableName == "LongApplicationExecutable")
     }
 
     @Test(arguments: [[], ["__running-application"], ["__running-application", "--pid", "0"],

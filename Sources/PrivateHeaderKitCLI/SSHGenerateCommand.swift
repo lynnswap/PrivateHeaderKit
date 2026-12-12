@@ -52,19 +52,10 @@ struct PrivateHeaderKitSSHSession: Sendable {
 
   func snapshot() async throws -> DeviceSourceSnapshot {
     let q = PrivateHeaderGeneration.RawDumping.shellQuote
-    let output = try await processRunner.runCapture(
-      command(q(directory + "/privateheaderkit-device-helper") + " "
-        + PrivateHeaderKitHelperCommand.deviceSource.rawValue), env: nil, cwd: nil
+    let snapshot: DeviceSourceSnapshot = try await captureReport(
+      q(directory + "/privateheaderkit-device-helper") + " " + PrivateHeaderKitHelperCommand.deviceSource.rawValue
     )
-    let snapshot = try JSONDecoder().decode(
-      DeviceSourceSnapshot.self, from: Data(output.utf8)
-    )
-    guard snapshot.producerVersion == PrivateHeaderKitBuildInfo.version else {
-      throw PrivateHeaderGeneration.GenerationError.producerVersionMismatch(
-        expected: PrivateHeaderKitBuildInfo.version, actual: snapshot.producerVersion
-      )
-    }
-    _ = try snapshot.source()
+    try requireProducer(snapshot.producerVersion)
     return snapshot
   }
 

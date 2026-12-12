@@ -24,7 +24,7 @@ import Testing
         let report = PrivateHeaderKitRunningApplicationReport(application: .init(
             processIdentifier: 100, bundleIdentifier: "com.example.Sample", version: nil, build: nil,
             executableName: "Sample", mainImage: image
-        ))
+        ), systemVersion: .init(version: "26.0", build: "23A100", metadataIsSeed: false))
         let decoded = try JSONDecoder().decode(PrivateHeaderKitRunningApplicationReport.self,
                                                 from: JSONEncoder().encode(report))
         #expect(decoded.application.version == nil)

@@ -9,14 +9,14 @@ struct PrivateHeaderKitDeviceHelperMain {
     let arguments = Array(CommandLine.arguments.dropFirst())
     if arguments.first == PrivateHeaderKitHelperCommand.runningApplication.rawValue {
       do {
-        let report = try RunningApplicationResolver.resolve(
+        let application = try RunningApplicationResolver.resolve(
           arguments: arguments,
           imageInventory: { pid in
             try LoadedProcessImages.withProcess(processIdentifier: pid) { try $0.images() }
           }
         )
         let sourceReport = try PrivateHeaderKitRunningApplicationReport(
-          application: report.application, systemVersion: .collect()
+          application: application, systemVersion: .collect()
         )
         let data = try JSONEncoder().encode(sourceReport)
         FileHandle.standardOutput.write(data)

@@ -314,12 +314,11 @@ func capturePrivateHeaderKitSharedCacheInventory(
         executionMode: invocation.executionMode,
         isSuccessful: { _ in true },
         operation: {
-            let output = try await processRunner.runCapture(
+            try await processRunner.runCaptureData(
                 invocation.command,
                 env: invocation.environment,
                 cwd: nil
             )
-            return Data(output.utf8)
         }
     )
 }

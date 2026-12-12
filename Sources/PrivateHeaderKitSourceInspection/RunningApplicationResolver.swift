@@ -50,7 +50,7 @@ package struct RunningApplicationResolver {
     package static func resolve(
         arguments: [String],
         imageInventory: @escaping (Int32) throws -> PrivateHeaderKitProcessImageInventory
-    ) throws -> PrivateHeaderKitRunningApplicationReport {
+    ) throws -> PrivateHeaderKitRunningApplication {
         guard arguments.count == 3, arguments[0] == PrivateHeaderKitHelperCommand.runningApplication.rawValue else {
             throw ResolutionError.invalidArguments
         }
@@ -67,7 +67,7 @@ package struct RunningApplicationResolver {
         return try Self(imageInventory: imageInventory).resolve(selector)
     }
 
-    func resolve(_ selector: Selector) throws -> PrivateHeaderKitRunningApplicationReport {
+    func resolve(_ selector: Selector) throws -> PrivateHeaderKitRunningApplication {
         switch selector {
         case .processIdentifier(let pid):
             let image = try mainImage(in: imageInventory(pid), expectedPID: pid)
@@ -80,7 +80,7 @@ package struct RunningApplicationResolver {
             guard try isMainExecutable(image, in: bundle, info: info) else {
                 throw ResolutionError.notApplicationProcess(pid)
             }
-            return try report(pid: pid, info: info, image: image)
+            return application(pid: pid, info: info, image: image)
         case .bundleIdentifier(let identifier):
             let discovery = try bundleProvider()
             var metadataFailures = discovery.failures
@@ -100,7 +100,7 @@ package struct RunningApplicationResolver {
                 throw ResolutionError.applicationNotInstalled(identifier)
             }
             let processes = try processProvider().sorted { $0.identifier < $1.identifier }
-            var applications: [PrivateHeaderKitRunningApplicationReport] = []
+            var applications: [PrivateHeaderKitRunningApplication] = []
             var processFailures: [String] = []
             for process in processes where matchingBundles.contains(where: {
                 let bytes = Data($0.1.executableName.utf8)
@@ -111,7 +111,7 @@ package struct RunningApplicationResolver {
                 do {
                     let image = try mainImage(in: imageInventory(process.identifier), expectedPID: process.identifier)
                     for (bundle, info) in matchingBundles where try isMainExecutable(image, in: bundle, info: info) {
-                        applications.append(try report(pid: process.identifier, info: info, image: image))
+                        applications.append(application(pid: process.identifier, info: info, image: image))
                         break
                     }
                 } catch {
@@ -123,7 +123,7 @@ package struct RunningApplicationResolver {
             }
             guard !applications.isEmpty else { throw ResolutionError.applicationNotRunning(identifier) }
             guard applications.count == 1 else {
-                throw ResolutionError.multipleApplicationProcesses(identifier, applications.map { $0.application.processIdentifier })
+                throw ResolutionError.multipleApplicationProcesses(identifier, applications.map(\.processIdentifier))
             }
             return applications[0]
         }
@@ -158,11 +158,11 @@ package struct RunningApplicationResolver {
             == bundle.appending(path: info.executableName).resolvingSymlinksInPath()
     }
 
-    private func report(pid: Int32, info: ApplicationInfo, image: PrivateHeaderKitProcessImage) throws -> PrivateHeaderKitRunningApplicationReport {
-        .init(application: .init(
+    private func application(pid: Int32, info: ApplicationInfo, image: PrivateHeaderKitProcessImage) -> PrivateHeaderKitRunningApplication {
+        .init(
             processIdentifier: pid, bundleIdentifier: info.bundleIdentifier, version: info.version,
             build: info.build, executableName: info.executableName, mainImage: image
-        ))
+        )
     }
 
     static func runningProcesses() throws -> [Process] {

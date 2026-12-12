@@ -150,16 +150,16 @@ public actor RecordingCommandRunner: CommandRunning {
         streamingCommands
     }
 
-    public func runCapture(
+    public func runCaptureData(
         _ command: [String],
         env: [String: String]?,
         cwd: URL?
-    ) async throws -> String {
+    ) async throws -> Data {
         if let captureHandler {
             captureCommands.append(RecordedCommand(command: command, env: env, cwd: cwd))
-            return try await captureHandler(command, env, cwd)
+            return Data(try await captureHandler(command, env, cwd).utf8)
         }
-        return try captureOutput(command, env: env, cwd: cwd)
+        return Data(try captureOutput(command, env: env, cwd: cwd).utf8)
     }
 
     public func runCaptureChunks(
