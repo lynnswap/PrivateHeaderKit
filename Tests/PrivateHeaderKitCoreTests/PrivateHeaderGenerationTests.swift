@@ -12,7 +12,7 @@ struct PrivateHeaderGenerationTests {
       build: "24A5355q",
       metadataIsSeed: true
     )
-    #expect(source.label.displayName == "iOS 27.0 beta (24A5355q)")
+    #expect(source.displayName == "iOS 27.0 beta (24A5355q)")
     #expect(source.artifactDirectoryName == "27.0_beta_24A5355q")
     #expect(source.storageIdentifier == "ios-v1-27.0-b1-24~415355~71")
   }
@@ -25,7 +25,7 @@ struct PrivateHeaderGenerationTests {
       metadataIsSeed: true
     )
 
-    #expect(source.label.displayName == "watchOS 27.0 beta (24R5325f)")
+    #expect(source.displayName == "watchOS 27.0 beta (24R5325f)")
     #expect(source.storageIdentifier == "watchos-v1-27.0-b1-24~525325~66")
   }
 
@@ -121,10 +121,10 @@ struct PrivateHeaderGenerationTests {
     )
 
     #expect(rapidSecurityResponse.releaseChannel == .release)
-    #expect(rapidSecurityResponse.label.displayName == "iOS 16.4.1 (20E772520a)")
+    #expect(rapidSecurityResponse.displayName == "iOS 16.4.1 (20E772520a)")
     #expect(rapidSecurityResponse.artifactDirectoryName == "16.4.1_20E772520a")
     #expect(betaWithoutSuffix.releaseChannel == .beta)
-    #expect(betaWithoutSuffix.label.displayName == "iOS 27.0 beta (24A123)")
+    #expect(betaWithoutSuffix.displayName == "iOS 27.0 beta (24A123)")
     #expect(betaWithoutSuffix.artifactDirectoryName == "27.0_beta_24A123")
   }
 

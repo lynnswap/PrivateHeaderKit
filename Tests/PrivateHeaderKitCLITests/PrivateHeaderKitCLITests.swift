@@ -479,13 +479,15 @@ struct PrivateHeaderKitCLIExecutionTests {
 
     @Test func betaRuntimeProducesHumanReadableArtifactPath() throws {
         let resolution = SimulatorResolution(
-            runtimeVersion: "27.0",
-            runtimeBuild: "24A5390f",
-            runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
-            resolvedRuntimeRoot: "/ResolvedBetaRuntime",
+            runtime: .init(
+                platform: .iOS, version: "27.0", build: "24A5390f",
+                identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0", runtimeRoot: "/ResolvedBetaRuntime"
+            ),
             metadataIsSeed: true,
-            deviceName: "iPhone 17 Pro",
-            deviceUDID: "SIM-BETA"
+            resolvedDevice: .init(
+                device: .init(name: "iPhone 17 Pro", udid: "SIM-BETA", state: "Booted"),
+                ownership: .borrowed
+            )
         )
         let request = try GenerateCommand.makeRequest(
             for: iosGenerateCommand(build: nil, systemRoot: nil),
@@ -494,7 +496,7 @@ struct PrivateHeaderKitCLIExecutionTests {
             simulatorResolution: resolution
         )
 
-        #expect(request.source.label.displayName == "iOS 27.0 beta (24A5390f)")
+        #expect(request.source.displayName == "iOS 27.0 beta (24A5390f)")
         #expect(
             request.output.artifactDirectory(for: request.source).path
                 == "/tmp/PrivateHeaderKit/generated-headers/iOS/27.0_beta_24A5390f"
@@ -528,9 +530,9 @@ struct PrivateHeaderKitCLIExecutionTests {
         )
 
         #expect(!resolution.metadataIsSeed)
-        #expect(resolution.resolvedRuntimeRoot == runtimeRoot.path)
-        #expect(resolution.deviceUDID == deviceUDID)
-        #expect(resolution.deviceOwnership == .runOwned)
+        #expect(resolution.runtime.runtimeRoot == runtimeRoot.path)
+        #expect(resolution.resolvedDevice.device.udid == deviceUDID)
+        #expect(resolution.resolvedDevice.ownership == .runOwned)
         #expect(await runner.captureCommandSnapshot().map(\.command) == [
             ["xcrun", "simctl", "list", "runtimes", "-j"],
             createCommand,
@@ -663,13 +665,15 @@ struct PrivateHeaderKitCLIExecutionTests {
             withDestinationURL: runtimeRoot
         )
         let resolution = SimulatorResolution(
-            runtimeVersion: "27.0",
-            runtimeBuild: "24A123",
-            runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
-            resolvedRuntimeRoot: runtimeRoot.path,
+            runtime: .init(
+                platform: .iOS, version: "27.0", build: "24A123",
+                identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0", runtimeRoot: runtimeRoot.path
+            ),
             metadataIsSeed: false,
-            deviceName: "iPhone 17 Pro",
-            deviceUDID: "SIM-001"
+            resolvedDevice: .init(
+                device: .init(name: "iPhone 17 Pro", udid: "SIM-001", state: "Booted"),
+                ownership: .borrowed
+            )
         )
 
         let request = try GenerateCommand.makeRequest(
@@ -1057,25 +1061,23 @@ struct PrivateHeaderKitCLIExecutionTests {
 
         #expect(sources.failures.isEmpty)
         #expect(sources.sources == [
-            SourceDiscovery.Source(
+            try PrivateHeaderGeneration.Source(
                 platform: .iOS,
                 version: "17.5",
                 build: "21F79",
-                systemRoot: nil
+                metadataIsSeed: false
             ),
-            SourceDiscovery.Source(
+            try PrivateHeaderGeneration.Source(
                 platform: .watchOS,
                 version: "27.0",
                 build: "24R5325f",
-                metadataIsSeed: true,
-                systemRoot: nil
+                metadataIsSeed: true
             ),
-            SourceDiscovery.Source(
+            try PrivateHeaderGeneration.Source(
                 platform: .macOS,
                 version: "16.0",
                 build: "24A1",
-                metadataIsSeed: try hostIsSeed(),
-                systemRoot: "/"
+                metadataIsSeed: try hostIsSeed()
             ),
         ])
     }
@@ -1097,12 +1099,11 @@ struct PrivateHeaderKitCLIExecutionTests {
             try await SourceDiscovery.discover(
                 using: unavailableRunner
             ).sources == [
-                SourceDiscovery.Source(
+                try PrivateHeaderGeneration.Source(
                     platform: .macOS,
                     version: "16.0",
                     build: "24A1",
-                    metadataIsSeed: try hostIsSeed(),
-                    systemRoot: "/"
+                    metadataIsSeed: try hostIsSeed()
                 )
             ]
         )
@@ -1150,7 +1151,7 @@ struct PrivateHeaderKitCLIExecutionTests {
             }
         }
         let discovery = try await SourceDiscovery.discover(using: runner)
-        let expectedPlatforms: [GenerateCommand.Platform] = switch failedSource {
+        let expectedPlatforms: [PrivateHeaderGeneration.Source.Platform] = switch failedSource {
         case "simulator": [.macOS]
         case "host": [.iOS]
         default: []
@@ -1208,7 +1209,7 @@ struct PrivateHeaderKitCLIExecutionTests {
         let discovery = try await SourceDiscovery.discover(using: runner)
         #expect(discovery.sources.map(\.platform) == [.iOS, .macOS])
         #expect(discovery.sources.first?.version == "27.1")
-        #expect(discovery.sources.first?.metadataIsSeed == true)
+        #expect(discovery.sources.first?.releaseChannel == .beta)
         #expect(discovery.failures.map(\.source) == ["iOS 27.0 (24A123)"])
         #expect(discovery.failures.first?.message.contains(broken.path) == true)
         let command = GenerateCommand.Options(
@@ -2053,23 +2054,27 @@ private let testPrivateHeaderKitHelperURLs = PrivateHeaderGeneration.RawDumping.
 )
 
 private let testPrivateHeaderKitSimulatorResolution = SimulatorResolution(
-    runtimeVersion: "27.0",
-    runtimeBuild: "24A123",
-    runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
-    resolvedRuntimeRoot: "/ResolvedRuntime",
+    runtime: .init(
+        platform: .iOS, version: "27.0", build: "24A123",
+        identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0", runtimeRoot: "/ResolvedRuntime"
+    ),
     metadataIsSeed: false,
-    deviceName: "iPhone 17 Pro",
-    deviceUDID: "SIM-001"
+    resolvedDevice: .init(
+        device: .init(name: "iPhone 17 Pro", udid: "SIM-001", state: "Booted"),
+        ownership: .borrowed
+    )
 )
 
 private let testPrivateHeaderKitWatchSimulatorResolution = SimulatorResolution(
-    runtimeVersion: "27.0",
-    runtimeBuild: "24R5325f",
-    runtimeIdentifier: "com.apple.CoreSimulator.SimRuntime.watchOS-27-0",
-    resolvedRuntimeRoot: "/ResolvedWatchRuntime",
+    runtime: .init(
+        platform: .watchOS, version: "27.0", build: "24R5325f",
+        identifier: "com.apple.CoreSimulator.SimRuntime.watchOS-27-0", runtimeRoot: "/ResolvedWatchRuntime"
+    ),
     metadataIsSeed: true,
-    deviceName: "Apple Watch Series 11 (46mm)",
-    deviceUDID: "WATCH-001"
+    resolvedDevice: .init(
+        device: .init(name: "Apple Watch Series 11 (46mm)", udid: "WATCH-001", state: "Booted"),
+        ownership: .borrowed
+    )
 )
 
 private func testExecutionMode(
@@ -2077,14 +2082,14 @@ private func testExecutionMode(
     sourceRuntimeRoot: String
 ) -> PrivateHeaderGeneration.RawDumping.ExecutionMode {
     .simulator(
-        deviceUDID: resolution.deviceUDID,
+        deviceUDID: resolution.resolvedDevice.device.udid,
         sourceRuntimeRoot: sourceRuntimeRoot,
         runtime: .init(
-            version: resolution.runtimeVersion,
-            build: resolution.runtimeBuild,
-            identifier: resolution.runtimeIdentifier,
+            version: resolution.runtime.version,
+            build: resolution.runtime.build,
+            identifier: resolution.runtime.identifier,
             runtimeRoot: URL(
-                fileURLWithPath: resolution.resolvedRuntimeRoot,
+                fileURLWithPath: resolution.runtime.runtimeRoot,
                 isDirectory: true
             ).resolvingSymlinksInPath().standardizedFileURL.path
         )

@@ -54,7 +54,7 @@ struct GenerationWizard: Sendable {
             }
             while true {
                 renderSourceScreen(sources: sources, failures: discovery.failures)
-                let source: SourceDiscovery.Source
+                let source: PrivateHeaderGeneration.Source
                 do {
                     source = try await promptIndexedSelection(
                         prompt: "Select source:",
@@ -95,7 +95,7 @@ struct GenerationWizard: Sendable {
                             platform: source.platform,
                             version: source.version,
                             build: source.build,
-                            systemRoot: source.systemRoot,
+                            systemRoot: source.platform == .macOS ? "/" : nil,
                             outputBaseDirectory: outputBaseDirectory(),
                             targetQuery: targetQuery,
                             continuationMode: nil,
@@ -179,7 +179,7 @@ struct GenerationWizard: Sendable {
         switch summary {
         case .incompatibleResume(let reason):
             renderIncompatibleResumeScreen(
-                sourceDisplayName: request.source.label.displayName,
+                sourceDisplayName: request.source.displayName,
                 reason: reason
             )
             let action: PrivateHeaderKitIncompatibleResumeAction = try await promptIndexedSelection(
@@ -194,7 +194,7 @@ struct GenerationWizard: Sendable {
             return request.options.continuation
         case .unfinished(let resumeSummary):
             renderResumeScreen(
-                sourceDisplayName: request.source.label.displayName,
+                sourceDisplayName: request.source.displayName,
                 summary: resumeSummary
             )
             let action: PrivateHeaderKitInteractiveAction = try await promptIndexedSelection(
@@ -206,7 +206,7 @@ struct GenerationWizard: Sendable {
     }
 
     private func renderSourceScreen(
-        sources: [SourceDiscovery.Source],
+        sources: [PrivateHeaderGeneration.Source],
         failures: [SourceDiscovery.Failure]
     ) {
         let outputLogger = console.output
@@ -215,7 +215,7 @@ struct GenerationWizard: Sendable {
         outputLogger("Generate private headers from an installed runtime or this Mac.")
         outputLogger("")
         outputLogger("Step 1 of 3: Source")
-        var previousPlatform: GenerateCommand.Platform?
+        var previousPlatform: PrivateHeaderGeneration.Source.Platform?
         for (index, source) in sources.enumerated() {
             if source.platform != previousPlatform {
                 outputLogger("")
@@ -233,7 +233,7 @@ struct GenerationWizard: Sendable {
         outputLogger("Press Escape to cancel.")
     }
 
-    private func renderTargetModeScreen(source: SourceDiscovery.Source) {
+    private func renderTargetModeScreen(source: PrivateHeaderGeneration.Source) {
         let outputLogger = console.output
         clearScreen()
         outputLogger("PrivateHeaderKit")
@@ -247,7 +247,7 @@ struct GenerationWizard: Sendable {
         outputLogger("Press Escape to go back.")
     }
 
-    private func renderTargetInputScreen(source: SourceDiscovery.Source) {
+    private func renderTargetInputScreen(source: PrivateHeaderGeneration.Source) {
         let outputLogger = console.output
         clearScreen()
         outputLogger("PrivateHeaderKit")
