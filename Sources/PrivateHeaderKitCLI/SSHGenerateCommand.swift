@@ -112,7 +112,7 @@ struct SSHGenerateCommand: Sendable {
   struct Options: Equatable, Sendable {
     let destination: String
     let outputBaseDirectory: String
-    let targetQuery: String
+    let targetQuery: PrivateHeaderGeneration.TargetQuery
     let continuationMode: PrivateHeaderKitContinuationMode?
     var preferRuntimeMetadata = false
     var application: ApplicationSelection? = nil
@@ -177,7 +177,7 @@ struct SSHGenerateCommand: Sendable {
         source: source,
         output: .init(baseDirectory: URL(fileURLWithPath: options.outputBaseDirectory, isDirectory: true)),
         options: .init(
-          targetRequest: options.targetQuery == "all" ? .allAvailable : .query(options.targetQuery),
+          targetQuery: options.targetQuery,
           systemRoot: URL(fileURLWithPath: "/", isDirectory: true),
           helperURLs: .init(
             host: helperDirectory.appendingPathComponent("privateheaderkit-raw-helper"),
@@ -195,7 +195,7 @@ struct SSHGenerateCommand: Sendable {
       )
       let result = try await prepared.runReporting(
         to: console, continuation: options.continuation,
-        targetQuery: application?.identity.bundleIdentifier ?? options.targetQuery
+        targetQuery: application?.identity.bundleIdentifier ?? options.targetQuery.rawValue
       )
       outcome = .success(result)
     } catch {

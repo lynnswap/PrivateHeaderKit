@@ -49,10 +49,10 @@ extension PrivateHeaderGeneration.GenerationExecutor {
         sharedCacheImagePaths: sharedCacheCohort?.imagePaths ?? []
       )
     }
-    let selectedTargets = try selectedExecutionTargets(
-      request: plan.options.targetRequest,
-      catalog: catalog
-    )
+    var seen: Set<String> = []
+    let selectedTargets = try catalog.selectedGroups(matching: plan.options.targetQuery)
+      .flatMap(\.executionTargets)
+      .filter { seen.insert($0.candidate.identifier).inserted }
     guard !selectedTargets.isEmpty else {
       throw PrivateHeaderGeneration.GenerationError.noDiscoveredTargets(
         systemRoot: systemRoot.path
@@ -96,48 +96,5 @@ extension PrivateHeaderGeneration.GenerationExecutor {
       )
     }
     return SharedCacheCohort(inventory)
-  }
-}
-
-extension PrivateHeaderGeneration.GenerationExecutor {
-  fileprivate static func selectedExecutionTargets(
-    request: PrivateHeaderGeneration.TargetRequest,
-    catalog: TargetDiscovery.Catalog
-  ) throws -> [TargetDiscovery.DiscoveredTarget] {
-    switch request {
-    case .allAvailable:
-      return deduplicated(catalog.allExecutionTargets)
-    case .query(let query):
-      let targetQuery = try PrivateHeaderGeneration.TargetQuery(commaSeparated: query)
-      let resolution = catalog.resolver.resolve(targetQuery)
-      switch resolution {
-      case .selected(.allAvailable):
-        return deduplicated(catalog.allExecutionTargets)
-      case .selected(.targets(let candidates)):
-        return deduplicated(
-          candidates.flatMap { candidate in
-            expandTarget(identifier: candidate.identifier, catalog: catalog)
-          })
-      case .needsDisambiguation, .failed, .unresolved:
-        throw PrivateHeaderGeneration.GenerationError.unresolvedTargetQuery(resolution)
-      }
-    }
-  }
-
-  fileprivate static func expandTarget(
-    identifier: String,
-    catalog: TargetDiscovery.Catalog
-  ) -> [TargetDiscovery.DiscoveredTarget] {
-    for group in catalog.groups where group.selectionCandidate.identifier == identifier {
-      return group.executionTargets
-    }
-    return []
-  }
-
-  fileprivate static func deduplicated(
-    _ targets: [TargetDiscovery.DiscoveredTarget]
-  ) -> [TargetDiscovery.DiscoveredTarget] {
-    var seen: Set<String> = []
-    return targets.filter { seen.insert($0.candidate.identifier).inserted }
   }
 }

@@ -256,9 +256,7 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
         #expect(group.childTargets.map(\.candidate.displayName) == [
             "Frameworks/Shell.framework/XPCServices/LiveService.xpc",
         ])
-        #expect(catalog.resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "Shell")) == .selected(.targets([
-            group.selectionCandidate
-        ])))
+        #expect(try catalog.selectedGroups(matching: .init(commaSeparated: "Shell")) == [group])
         #expect(catalog.allExecutionTargets == group.childTargets)
     }
 
@@ -600,22 +598,17 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
         #expect(systemBundle.childTargets.map(\.artifactRoot) == [
             "SystemLibrary/PreferenceBundles/Prefs.bundle/XPCServices/PrefsHelper.xpc",
         ])
-        #expect(catalog.resolverCandidates.map(\.displayName) == [
+        #expect(catalog.groups.map(\.selectionCandidate.displayName) == [
             "Foo",
             "PreferenceBundles/Prefs.bundle",
         ])
 
         let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "FooHelper")
-        #expect(
-            catalog.resolver.resolve(query) == .failed(
-                [
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "FooHelper",
-                        reason: .noMatch
-                    ),
-                ]
-            )
-        )
+        #expect(throws: PrivateHeaderGeneration.GenerationError.unresolvedTargetQuery(
+            missing: ["FooHelper"], ambiguities: []
+        )) {
+            try catalog.selectedGroups(matching: query)
+        }
     }
 
     @Test func nestedContainerIOFailureIsSurfaced() throws {
@@ -660,54 +653,30 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
         let catalog = try TargetDiscovery.discover(in: root)
 
         #expect(
-            catalog.resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "UIKit"))
-                == .selected(.targets([
-                    try TargetCandidate(
-                        identifier: "framework:UIKit.framework",
-                        displayName: "UIKit",
-                        kind: .framework,
-                        aliases: [
-                            "UIKit.framework",
-                            "Frameworks/UIKit.framework",
-                            "/System/Library/Frameworks/UIKit.framework",
-                        ]
-                    ),
-                ]))
-        )
-        #expect(
-            catalog.resolver.resolve(
-                try PrivateHeaderGeneration.TargetQuery(commaSeparated: "PreferenceBundles/Foo.bundle")
-            ) == .selected(.targets([
+            try catalog.selectedGroups(matching: .init(commaSeparated: "UIKit")).map(\.selectionCandidate) == [
                 try TargetCandidate(
-                    identifier: "system-library:PreferenceBundles/Foo.bundle",
-                    displayName: "PreferenceBundles/Foo.bundle",
-                    kind: .systemBundle,
+                    identifier: "framework:UIKit.framework",
+                    displayName: "UIKit",
+                    kind: .framework,
                     aliases: [
-                        "/System/Library/PreferenceBundles/Foo.bundle",
+                        "UIKit.framework",
+                        "Frameworks/UIKit.framework",
+                        "/System/Library/Frameworks/UIKit.framework",
                     ]
                 ),
-            ]))
+            ]
         )
-        #expect(
-            catalog.resolver.resolve(
-                try PrivateHeaderGeneration.TargetQuery(
-                    commaSeparated: "/System/Library/PreferenceBundles/Foo.bundle"
-                )
-            ) == .selected(.targets([
-                try TargetCandidate(
-                    identifier: "system-library:PreferenceBundles/Foo.bundle",
-                    displayName: "PreferenceBundles/Foo.bundle",
-                    kind: .systemBundle,
-                    aliases: [
-                        "/System/Library/PreferenceBundles/Foo.bundle",
-                    ]
-                ),
-            ]))
+        let bundle = try TargetCandidate(
+            identifier: "system-library:PreferenceBundles/Foo.bundle",
+            displayName: "PreferenceBundles/Foo.bundle",
+            kind: .systemBundle,
+            aliases: ["/System/Library/PreferenceBundles/Foo.bundle"]
         )
+        for term in ["PreferenceBundles/Foo.bundle", "/System/Library/PreferenceBundles/Foo.bundle"] {
+            #expect(try catalog.selectedGroups(matching: .init(commaSeparated: term)).map(\.selectionCandidate) == [bundle])
+        }
         #expect(
-            catalog.resolver.resolve(
-                try PrivateHeaderGeneration.TargetQuery(commaSeparated: "usr/lib/libobjc.A.dylib")
-            ) == .selected(.targets([
+            try catalog.selectedGroups(matching: .init(commaSeparated: "usr/lib/libobjc.A.dylib")).map(\.selectionCandidate) == [
                 try TargetCandidate(
                     identifier: "usr-lib:libobjc.A.dylib",
                     displayName: "libobjc.A.dylib",
@@ -716,44 +685,15 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
                         "usr/lib/libobjc.A.dylib",
                     ]
                 ),
-            ]))
+            ]
         )
-        #expect(
-            catalog.resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "Frameworks"))
-                == .failed([
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "Frameworks",
-                        reason: .noMatch
-                    ),
-                ])
-        )
-        #expect(
-            catalog.resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "PreferenceBundles"))
-                == .failed([
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "PreferenceBundles",
-                        reason: .noMatch
-                    ),
-                ])
-        )
-        #expect(
-            catalog.resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "CoreServices"))
-                == .failed([
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "CoreServices",
-                        reason: .noMatch
-                    ),
-                ])
-        )
-        #expect(
-            catalog.resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "usr/lib"))
-                == .failed([
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "usr/lib",
-                        reason: .noMatch
-                    ),
-                ])
-        )
+        for term in ["Frameworks", "PreferenceBundles", "CoreServices", "usr/lib"] {
+            #expect(throws: PrivateHeaderGeneration.GenerationError.unresolvedTargetQuery(
+                missing: [term], ambiguities: []
+            )) {
+                try catalog.selectedGroups(matching: .init(commaSeparated: term))
+            }
+        }
     }
 
     @Test func missingOptionalSourceDirectoriesProduceEmptyCatalog() throws {
@@ -765,7 +705,6 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
         let catalog = try TargetDiscovery.discover(in: root)
 
         #expect(catalog.groups.isEmpty)
-        #expect(catalog.resolverCandidates.isEmpty)
     }
 
     @Test func discoversDirectUsrLibDylibsFromSharedCacheAndUnionsFilesystemEntries() throws {

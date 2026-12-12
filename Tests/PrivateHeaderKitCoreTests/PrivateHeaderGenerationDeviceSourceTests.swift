@@ -62,7 +62,7 @@ struct PrivateHeaderGenerationDeviceSourceTests {
     #expect(roundTrip.producerVersion == PrivateHeaderKitBuildInfo.version)
     #expect(source.releaseChannel == .beta)
     #expect(source.imageVariant == .iPhoneOS(architecture: "cpu16777228-sub2", cacheUUID: fixture.cacheUUID))
-    #expect(catalog.resolverCandidates.map(\.displayName) == ["SpringBoard", "libobjc.A.dylib"])
+    #expect(catalog.groups.map(\.selectionCandidate.displayName) == ["SpringBoard", "libobjc.A.dylib"])
     #expect(catalog.allExecutionTargets.map(\.runtimeInputPath) == [
       "/System/Library/PrivateFrameworks/SpringBoard.framework", "/usr/lib/libobjc.A.dylib",
     ])

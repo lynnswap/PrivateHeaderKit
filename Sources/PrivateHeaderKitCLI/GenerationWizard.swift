@@ -77,10 +77,10 @@ struct GenerationWizard: Sendable {
                         break targetSelection
                     }
 
-                    let targetQuery: String
+                    let targetQuery: PrivateHeaderGeneration.TargetQuery
                     switch targetMode {
                     case .all:
-                        targetQuery = "all"
+                        targetQuery = .allAvailable
                     case .specific:
                         renderTargetInputScreen(source: source)
                         do {
@@ -127,7 +127,7 @@ struct GenerationWizard: Sendable {
                                     console.error("error: \(error.description)")
                                     query = try await promptTargetQuery(prompt: "Targets:")
                                     var options = request.options
-                                    options.targetRequest = query == "all" ? .allAvailable : .query(query)
+                                    options.targetQuery = query
                                     request = GenerationRequest(
                                         source: request.source, output: request.output, options: options
                                     )
@@ -140,7 +140,7 @@ struct GenerationWizard: Sendable {
                                 return try await preparedGeneration.runReporting(
                                     to: console,
                                     continuation: continuation,
-                                    targetQuery: query,
+                                    targetQuery: query.rawValue,
                                     clearScreen: clearScreen
                                 )
                             }
@@ -310,7 +310,7 @@ struct GenerationWizard: Sendable {
         }
     }
 
-    private func promptTargetQuery(prompt: String) async throws -> String {
+    private func promptTargetQuery(prompt: String) async throws -> PrivateHeaderGeneration.TargetQuery {
         while true {
             console.output(prompt)
             guard let input = try await readLine() else {
@@ -325,8 +325,7 @@ struct GenerationWizard: Sendable {
                 continue
             }
             do {
-                try GenerateCommand.validateTargetQuery(value)
-                return value
+                return try PrivateHeaderGeneration.TargetQuery(commaSeparated: value)
             } catch let error as PrivateHeaderGeneration.ValidationError {
                 console.error("error: \(error.description)")
             }

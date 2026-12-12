@@ -426,21 +426,8 @@ extension PrivateHeaderGeneration {
     }
   }
 
-  package enum TargetRequest: Hashable, Sendable {
-    case allAvailable
-    case query(String)
-
-    package var requestsAllTargets: Bool {
-      switch self {
-      case .allAvailable: true
-      case .query(let query):
-        (try? TargetQuery(commaSeparated: query).requestsAllAvailableTargets) == true
-      }
-    }
-  }
-
   package struct Options: Hashable, Sendable {
-    package var targetRequest: TargetRequest
+    package var targetQuery: TargetQuery
     package var systemRoot: URL?
     package var helperURLs: RawDumping.HelperURLs?
     package var executionMode: RawDumping.ExecutionMode?
@@ -452,7 +439,7 @@ extension PrivateHeaderGeneration {
     package var includesAnalysisBinary: Bool
 
     package init(
-      targetRequest: TargetRequest = .allAvailable,
+      targetQuery: TargetQuery = .allAvailable,
       systemRoot: URL? = nil,
       helperURLs: RawDumping.HelperURLs? = nil,
       executionMode: RawDumping.ExecutionMode? = nil,
@@ -463,7 +450,7 @@ extension PrivateHeaderGeneration {
       applicationSource: ApplicationSourceSnapshot? = nil,
       includesAnalysisBinary: Bool = false
     ) {
-      self.targetRequest = targetRequest
+      self.targetQuery = targetQuery
       self.systemRoot = systemRoot
       self.helperURLs = helperURLs
       self.executionMode = executionMode
@@ -527,7 +514,7 @@ extension PrivateHeaderGeneration {
     case emptySharedCacheInventory(cacheUUID: UUID)
     case deviceCacheChanged(expected: UUID, actual: UUID)
     case noDiscoveredTargets(systemRoot: String)
-    case unresolvedTargetQuery(TargetResolution)
+    case unresolvedTargetQuery(missing: [String], ambiguities: [TargetAmbiguity])
     case incompatibleResume(String)
     case resumeRequired(ResumeSummary)
     case runFailed(RunSummary)
@@ -546,8 +533,10 @@ extension PrivateHeaderGeneration {
         "loaded shared cache \(cacheUUID.uuidString.lowercased()) contains no images"
       case .noDiscoveredTargets(let systemRoot):
         "no private header targets were discovered under \(systemRoot)"
-      case .unresolvedTargetQuery(let resolution):
-        "target query could not be resolved:\n" + resolution.diagnostics.joined(separator: "\n")
+      case .unresolvedTargetQuery(let missing, let ambiguities):
+        "target query could not be resolved:\n"
+          + (missing.map { "no target matches \"\($0)\"" } + ambiguities.flatMap(\.diagnostics))
+            .joined(separator: "\n")
       case .incompatibleResume(let reason):
         "existing generation state is incompatible: \(reason)"
       case .resumeRequired(let summary):

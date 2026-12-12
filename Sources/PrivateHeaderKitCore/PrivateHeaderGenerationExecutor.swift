@@ -96,7 +96,7 @@ extension PrivateHeaderGeneration {
       for preparedPlan: PreparedPlan
     ) async throws -> ResumeSummary? {
       let plan = preparedPlan.plan
-      guard plan.options.targetRequest.requestsAllTargets,
+      guard plan.options.targetQuery.requestsAllAvailableTargets,
         plan.options.continuation != .restart
       else { return nil }
       guard let executionMode = plan.options.executionMode else {
@@ -247,7 +247,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
         sourceIdentity: plan.source.storageIdentifier,
         fingerprint: fingerprint,
         targetIDs: targetIDs,
-        isResumable: plan.options.targetRequest.requestsAllTargets
+        isResumable: plan.options.targetQuery.requestsAllAvailableTargets
       ),
       at: dateProvider()
     )
