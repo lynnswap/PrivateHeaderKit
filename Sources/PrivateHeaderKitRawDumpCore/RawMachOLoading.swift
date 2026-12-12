@@ -49,10 +49,7 @@ struct RawMachOLoader {
     ) throws {
         self.environment = environment
         self.diskLoader = diskLoader
-        if options.useSharedCache {
-            guard let expectedCacheUUID = options.expectedCacheUUID else {
-                throw DyldSharedCacheAccessError.missingExpectedUUID
-            }
+        if let expectedCacheUUID = options.expectedCacheUUID {
             try validateLoadedCacheEnvironment(environment)
             self.sharedCache = try sharedCacheFactory(expectedCacheUUID)
         } else {

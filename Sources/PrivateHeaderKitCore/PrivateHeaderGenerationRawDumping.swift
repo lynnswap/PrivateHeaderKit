@@ -3,180 +3,60 @@ import PrivateHeaderKitHelperProtocol
 
 extension PrivateHeaderGeneration {
   package enum RawDumping {
-    package static func makeInvocation(_ request: Request) -> Invocation {
-      let helperURL = request.executionMode.helperURL(from: request.helperURLs)
-      let processHandshakeID = UUID()
-      let processHandshakeReportURL = request.stagingOutputDirectory
-        .deletingLastPathComponent()
-        .appendingPathComponent(
-          ".privateheaderkit-raw-process-handshake-"
-            + processHandshakeID.uuidString.lowercased()
-            + ".json",
-          isDirectory: false
-        )
-      let diagnosticsReportURL = request.stagingOutputDirectory
-        .deletingLastPathComponent()
-        .appendingPathComponent(
-        ".privateheaderkit-raw-diagnostics-\(UUID().uuidString.lowercased()).json",
-        isDirectory: false
+    package static func makeInvocation(
+      executionMode: ExecutionMode,
+      inputPath: String,
+      stagingOutputDirectory: URL,
+      preferRuntimeMetadata: Bool = false,
+      expectedCacheUUID: UUID? = nil,
+      logicalImagePath: String? = nil
+    ) -> Invocation {
+      let id = UUID()
+      let parent = stagingOutputDirectory.deletingLastPathComponent()
+      let handshake = parent.appendingPathComponent(
+        ".privateheaderkit-raw-process-handshake-\(id.uuidString.lowercased()).json"
       )
+      let diagnostics = parent.appendingPathComponent(
+        ".privateheaderkit-raw-diagnostics-\(UUID().uuidString.lowercased()).json"
+      )
+      let attempt = executionMode.remoteAttemptDirectory(for: id)
+      func outputPath(_ url: URL) -> String {
+        guard let attempt else { return url.path }
+        return attempt + "/" + url.lastPathComponent
+      }
+
+      var arguments = [
+        PrivateHeaderKitHelperCommand.rawDump.rawValue, "-o", outputPath(stagingOutputDirectory),
+        "-b", "-h",
+      ]
+      if let expectedCacheUUID {
+        arguments += ["-c", "--expected-cache-uuid", expectedCacheUUID.uuidString.lowercased()]
+      }
+      if preferRuntimeMetadata { arguments.append("-R") }
+      if let logicalImagePath { arguments += ["--image-path", logicalImagePath] }
+      arguments += [
+        "--process-handshake-id", id.uuidString.lowercased(),
+        "--process-handshake-report", outputPath(handshake),
+        "--diagnostics-report", outputPath(diagnostics), inputPath,
+      ]
       return Invocation(
-        phaseLabel: "raw-header-dump",
-        executionMode: request.executionMode,
-        helperURL: helperURL,
-        inputPath: request.inputPath,
-        stagingOutputDirectory: request.stagingOutputDirectory,
-        processHandshakeID: processHandshakeID,
-        processHandshakeReportURL: processHandshakeReportURL,
-        diagnosticsReportURL: diagnosticsReportURL,
-        command: makeCommand(
-          helperURL: helperURL,
-          request: request,
-          processHandshakeID: processHandshakeID,
-          processHandshakeReportURL: processHandshakeReportURL,
-          diagnosticsReportURL: diagnosticsReportURL
-        ),
-        environment: makeEnvironment(for: request)
+        executionMode: executionMode,
+        inputPath: inputPath,
+        stagingOutputDirectory: stagingOutputDirectory,
+        processHandshakeID: id,
+        processHandshakeReportURL: handshake,
+        diagnosticsReportURL: diagnostics,
+        command: executionMode.command(arguments, attempt: attempt)
       )
     }
 
     package static func makeSharedCacheInventoryInvocation(
-      helperURLs: HelperURLs,
-      executionMode: ExecutionMode,
-      helperEnvironment: [String: String] = [:]
-    ) -> SharedCacheInventoryInvocation {
-      let helperURL = executionMode.helperURL(from: helperURLs)
-      let commandPrefix: [String]
-      switch executionMode {
-      case .host:
-        commandPrefix = [helperURL.path]
-      case .ssh(let destination, let directory, let controlPath):
-        let remoteHelper = directory + "/privateheaderkit-device-helper"
-        return SharedCacheInventoryInvocation(
-          phaseLabel: "shared-cache-inventory", executionMode: executionMode,
-          helperURL: helperURL,
-          command: sshCommand(destination: destination, script:
-            shellQuote(remoteHelper) + " " + PrivateHeaderKitHelperCommand.sharedCacheInventory.rawValue,
-            controlPath: controlPath),
-          environment: [:]
-        )
-      case .simulator(let deviceUDID, _, _):
-        commandPrefix = [
-          "xcrun",
-          "simctl",
-          "spawn",
-          deviceUDID,
-          helperURL.path,
-        ]
-      }
-      return SharedCacheInventoryInvocation(
-        phaseLabel: "shared-cache-inventory",
-        executionMode: executionMode,
-        helperURL: helperURL,
-        command: commandPrefix + [PrivateHeaderKitHelperCommand.sharedCacheInventory.rawValue],
-        environment: makeEnvironment(
-          helperEnvironment: helperEnvironment,
-          executionMode: executionMode
-        )
-      )
-    }
-
-    private static func makeCommand(
-      helperURL: URL,
-      request: Request,
-      processHandshakeID: UUID,
-      processHandshakeReportURL: URL,
-      diagnosticsReportURL: URL
-    ) -> [String] {
-      var command: [String]
-      switch request.executionMode {
-      case .host:
-        command = [
-          helperURL.path,
-          PrivateHeaderKitHelperCommand.rawDump.rawValue,
-          "-o",
-          request.stagingOutputDirectory.path,
-        ]
-      case .ssh:
-        command = [helperURL.path, PrivateHeaderKitHelperCommand.rawDump.rawValue,
-          "-o", request.stagingOutputDirectory.path]
-      case .simulator(let deviceUDID, _, _):
-        command = [
-          "xcrun",
-          "simctl",
-          "spawn",
-          deviceUDID,
-          helperURL.path,
-          PrivateHeaderKitHelperCommand.rawDump.rawValue,
-          "-o",
-          request.stagingOutputDirectory.path,
-        ]
-      }
-
-      command += ["-b", "-h"]
-      if case .expected(let expectedCacheUUID) = request.cacheSelection {
-        command += [
-          "-c",
-          "--expected-cache-uuid",
-          expectedCacheUUID.uuidString.lowercased(),
-        ]
-      }
-      if request.options.preferRuntimeMetadata {
-        command.append("-R")
-      }
-      if let logicalImagePath = request.logicalImagePath {
-        command += ["--image-path", logicalImagePath]
-      }
-      command += [
-        "--process-handshake-id",
-        processHandshakeID.uuidString.lowercased(),
-        "--process-handshake-report",
-        processHandshakeReportURL.path,
-      ]
-      command += ["--diagnostics-report", diagnosticsReportURL.path]
-      command.append(request.inputPath)
-      if case .ssh(let destination, let directory, let controlPath) = request.executionMode {
-        let attempt = directory + "/runs/" + processHandshakeID.uuidString.lowercased()
-        let substitutions = [
-          helperURL.path: directory + "/privateheaderkit-device-helper",
-          request.stagingOutputDirectory.path: attempt + "/" + request.stagingOutputDirectory.lastPathComponent,
-          processHandshakeReportURL.path: attempt + "/" + processHandshakeReportURL.lastPathComponent,
-          diagnosticsReportURL.path: attempt + "/" + diagnosticsReportURL.lastPathComponent,
-        ]
-        var remoteArguments = command.map { shellQuote(substitutions[$0] ?? $0) }.joined(separator: " ")
-        if !request.options.helperEnvironment.isEmpty {
-          let assignments = request.options.helperEnvironment.keys.sorted().map {
-            shellQuote($0 + "=" + (request.options.helperEnvironment[$0] ?? ""))
-          }
-          remoteArguments = "env " + assignments.joined(separator: " ") + " " + remoteArguments
-        }
-        let pidFile = shellQuote(attempt + "/pid")
-        let script = "mkdir -p " + shellQuote(attempt) + "; "
-          + remoteArguments + " & pid=$!; printf '%s\\n' \"$pid\" > " + pidFile + "; "
-          + "trap 'kill \"$pid\" 2>/dev/null; wait \"$pid\"; exit 130' HUP INT TERM; "
-          + "wait \"$pid\"; status=$?; rm -f " + pidFile + "; trap - HUP INT TERM; exit \"$status\""
-        return sshCommand(destination: destination, script: script, controlPath: controlPath)
-      }
-      return command
-    }
-
-    private static func makeEnvironment(for request: Request) -> [String: String] {
-      makeEnvironment(
-        helperEnvironment: request.options.helperEnvironment,
-        executionMode: request.executionMode
-      )
-    }
-
-    private static func makeEnvironment(
-      helperEnvironment: [String: String],
       executionMode: ExecutionMode
-    ) -> [String: String] {
-      var environment = helperEnvironment
-      if case .simulator(_, let runtimeRoot, _) = executionMode {
-        environment["SIMCTL_CHILD_PH_RUNTIME_ROOT"] = runtimeRoot
-        environment["SIMCTL_CHILD_DYLD_ROOT_PATH"] = runtimeRoot
-      }
-      return environment
+    ) -> SharedCacheInventoryInvocation {
+      SharedCacheInventoryInvocation(
+        executionMode: executionMode,
+        command: executionMode.command([PrivateHeaderKitHelperCommand.sharedCacheInventory.rawValue])
+      )
     }
   }
 }
@@ -216,26 +96,15 @@ extension PrivateHeaderGeneration.RawDumping {
     }
   }
 
-  package struct HelperURLs: Hashable, Sendable {
-    package let host: URL
-    package let simulator: URL
-    package let device: URL
-
-    package init(host: URL, simulator: URL, device: URL? = nil) {
-      self.host = host
-      self.simulator = simulator
-      self.device = device ?? host.deletingLastPathComponent()
-        .appendingPathComponent("privateheaderkit-device-helper")
-    }
-  }
-
-  package struct SimulatorRuntimeIdentity: Hashable, Sendable {
+  package struct Simulator: Hashable, Sendable {
+    package let deviceUDID: String
     package let version: String
     package let build: String
     package let identifier: String
     package let runtimeRoot: String
 
-    package init(version: String, build: String, identifier: String, runtimeRoot: String) {
+    package init(deviceUDID: String, version: String, build: String, identifier: String, runtimeRoot: String) {
+      self.deviceUDID = deviceUDID
       self.version = version
       self.build = build
       self.identifier = identifier
@@ -243,122 +112,85 @@ extension PrivateHeaderGeneration.RawDumping {
     }
   }
 
+  package struct SSHConnection: Hashable, Sendable {
+    package let destination: String
+    package let directory: String
+    package let controlPath: String?
+
+    package init(destination: String, directory: String, controlPath: String? = nil) {
+      self.destination = destination
+      self.directory = directory
+      self.controlPath = controlPath
+    }
+  }
+
   package enum ExecutionMode: Hashable, Sendable {
-    case host
-    case simulator(
-      deviceUDID: String,
-      sourceRuntimeRoot: String,
-      runtime: SimulatorRuntimeIdentity
-    )
-    case ssh(destination: String, directory: String, controlPath: String? = nil)
+    case host(helper: URL, systemRoot: URL)
+    case simulator(helper: URL, systemRoot: URL, simulator: Simulator)
+    case ssh(SSHConnection)
 
-    fileprivate func helperURL(from helperURLs: HelperURLs) -> URL {
+    package var systemRoot: URL {
       switch self {
-      case .host: helperURLs.host
-      case .simulator: helperURLs.simulator
-      case .ssh: helperURLs.device
+      case .host(_, let root), .simulator(_, let root, _): root
+      case .ssh: URL(fileURLWithPath: "/", isDirectory: true)
       }
     }
-  }
 
-  package struct Options: Hashable, Sendable {
-    package var useSharedCache: Bool
-    package var preferRuntimeMetadata: Bool
-    package var helperEnvironment: [String: String]
-
-    package init(
-      useSharedCache: Bool = false,
-      preferRuntimeMetadata: Bool = false,
-      helperEnvironment: [String: String] = [:]
-    ) {
-      self.useSharedCache = useSharedCache
-      self.preferRuntimeMetadata = preferRuntimeMetadata
-      self.helperEnvironment = helperEnvironment
-    }
-  }
-
-  package struct Request: Hashable, Sendable {
-    fileprivate enum CacheSelection: Hashable, Sendable {
-      case disabled
-      case expected(UUID)
-    }
-
-    package let helperURLs: HelperURLs
-    package let executionMode: ExecutionMode
-    package let inputPath: String
-    package let stagingOutputDirectory: URL
-    package let options: Options
-    package let logicalImagePath: String?
-    fileprivate let cacheSelection: CacheSelection
-
-    package var expectedCacheUUID: UUID? {
-      guard case .expected(let cacheUUID) = cacheSelection else { return nil }
-      return cacheUUID
-    }
-
-    package init(
-      helperURLs: HelperURLs,
-      executionMode: ExecutionMode,
-      inputPath: String,
-      stagingOutputDirectory: URL,
-      options: Options = Options(),
-      expectedCacheUUID: UUID? = nil,
-      logicalImagePath: String? = nil
-    ) throws {
-      let cacheSelection: CacheSelection
-      switch (options.useSharedCache, expectedCacheUUID) {
-      case (true, .some(let cacheUUID)):
-        cacheSelection = .expected(cacheUUID)
-      case (false, .none):
-        cacheSelection = .disabled
-      case (true, .none):
-        throw ValidationError.missingExpectedCacheUUID
-      case (false, .some):
-        throw ValidationError.unexpectedCacheUUID
+    package var environment: [String: String] {
+      switch self {
+      case .host(_, let root):
+        ["PH_RUNTIME_ROOT": root.path]
+      case .simulator(_, let root, _):
+        [
+          "PH_RUNTIME_ROOT": root.path,
+          "SIMCTL_CHILD_PH_RUNTIME_ROOT": root.path,
+          "SIMCTL_CHILD_DYLD_ROOT_PATH": root.path,
+        ]
+      case .ssh: [:]
       }
-      self.helperURLs = helperURLs
-      self.executionMode = executionMode
-      self.inputPath = inputPath
-      self.stagingOutputDirectory = stagingOutputDirectory
-      self.options = options
-      self.logicalImagePath = logicalImagePath
-      self.cacheSelection = cacheSelection
     }
 
-    package enum ValidationError: Error, Equatable, CustomStringConvertible, Sendable {
-      case missingExpectedCacheUUID
-      case unexpectedCacheUUID
-
-      package var description: String {
-        switch self {
-        case .missingExpectedCacheUUID:
-          "shared-cache raw dumping requires the inventoried cache UUID"
-        case .unexpectedCacheUUID:
-          "a cache UUID is invalid when shared-cache raw dumping is disabled"
+    fileprivate func command(_ arguments: [String], attempt: String? = nil) -> [String] {
+      switch self {
+      case .host(let helper, _):
+        return [helper.path] + arguments
+      case .simulator(let helper, _, let simulator):
+        return ["xcrun", "simctl", "spawn", simulator.deviceUDID, helper.path] + arguments
+      case .ssh(let connection):
+        let helper = connection.directory + "/privateheaderkit-device-helper"
+        let command = ([helper] + arguments).map(PrivateHeaderGeneration.RawDumping.shellQuote)
+          .joined(separator: " ")
+        let script: String
+        if let attempt {
+          let quote = PrivateHeaderGeneration.RawDumping.shellQuote
+          let pidFile = quote(attempt + "/pid")
+          script = "mkdir -p " + quote(attempt) + "; "
+            + command + " & pid=$!; printf '%s\\n' \"$pid\" > " + pidFile + "; "
+            + "trap 'kill \"$pid\" 2>/dev/null; wait \"$pid\"; exit 130' HUP INT TERM; "
+            + "wait \"$pid\"; status=$?; rm -f " + pidFile + "; trap - HUP INT TERM; exit \"$status\""
+        } else {
+          script = command
         }
+        return PrivateHeaderGeneration.RawDumping.sshCommand(
+          destination: connection.destination, script: script, controlPath: connection.controlPath
+        )
       }
     }
   }
 
   package struct Invocation: Hashable, Sendable {
-    package let phaseLabel: String
     package let executionMode: ExecutionMode
-    package let helperURL: URL
     package let inputPath: String
     package let stagingOutputDirectory: URL
     package let processHandshakeID: UUID
     package let processHandshakeReportURL: URL
     package let diagnosticsReportURL: URL
     package let command: [String]
-    package let environment: [String: String]
   }
 
   package struct SharedCacheInventoryInvocation: Hashable, Sendable {
-    package let phaseLabel: String
     package let executionMode: ExecutionMode
-    package let helperURL: URL
     package let command: [String]
-    package let environment: [String: String]
   }
 
   package struct Result: Hashable, Sendable {

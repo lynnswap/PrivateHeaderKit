@@ -11,9 +11,10 @@ struct PrivateHeaderKitSSHApplicationTests {
   func applicationSelectionUsesTheExistingSSHFlow(selector: [String]) throws {
     let parsed = try ParsedCommand(arguments: ["privateheaderkit", "--ssh", "device", "--out", "/tmp/output"] + selector + ["--include-binary", "--resume"])
     guard case .generateSSH(let command) = parsed else { Issue.record("expected SSH generation"); return }
-    #expect(command.application != nil)
-    #expect(command.includesAnalysisBinary)
-    #expect(command.continuationMode == .resume)
+    let expected: SSHGenerateCommand.ApplicationSelection = selector[0] == "--app"
+      ? .bundleIdentifier("com.example.Sample") : .processIdentifier(1234)
+    #expect(command.selection == .application(expected, includesBinary: true))
+    #expect(command.continuation == .resume)
   }
 
   @Test(arguments: [

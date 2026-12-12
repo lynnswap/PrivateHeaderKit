@@ -144,10 +144,12 @@ struct PrivateHeaderGenerationTests {
     let output = PrivateHeaderGeneration.Output(
       baseDirectory: URL(fileURLWithPath: "/tmp/PrivateHeaderKit", isDirectory: true)
     )
-    let plan = PrivateHeaderGeneration.makePlan(
+    let plan = PrivateHeaderGeneration.Plan(
       source: source,
       output: output,
-      options: .init()
+      systemRoot: URL(fileURLWithPath: "/"),
+      helperURL: URL(fileURLWithPath: "/bin/helper"),
+      useSharedCache: true
     )
 
     #expect(
@@ -170,87 +172,26 @@ struct PrivateHeaderGenerationTests {
     let output = PrivateHeaderGeneration.Output(
       baseDirectory: URL(fileURLWithPath: "/tmp/PrivateHeaderKit", isDirectory: true)
     )
-    let runtime = PrivateHeaderGeneration.RawDumping.SimulatorRuntimeIdentity(
-      version: "27.0",
-      build: "24A5355q",
-      identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
-      runtimeRoot: "/Runtime"
-    )
-    let firstMode = PrivateHeaderGeneration.RawDumping.ExecutionMode.simulator(
-      deviceUDID: "11111111-2222-3333-4444-555555555555",
-      sourceRuntimeRoot: "/Runtime",
-      runtime: runtime
-    )
-    let secondMode = PrivateHeaderGeneration.RawDumping.ExecutionMode.simulator(
-      deviceUDID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-      sourceRuntimeRoot: "/Runtime",
-      runtime: runtime
-    )
-    let firstPlan = PrivateHeaderGeneration.makePlan(
-      source: source,
-      output: output,
-      options: .init(
+    func fingerprint(
+      location: String, producer: String = "v1.0.0", build: String = "24A5355q"
+    ) -> String {
+      let plan = PrivateHeaderGeneration.Plan(
+        source: source, output: output,
         systemRoot: URL(fileURLWithPath: "/Runtime", isDirectory: true),
-        helperURLs: .init(
-          host: URL(fileURLWithPath: "/prepared/first/host"),
-          simulator: URL(fileURLWithPath: "/prepared/first/simulator")
+        helperURL: URL(fileURLWithPath: "/prepared/\(location)/simulator"),
+        simulator: .init(
+          deviceUDID: location, version: "27.0", build: build,
+          identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-0", runtimeRoot: "/Runtime"
         ),
-        executionMode: firstMode,
-        producerVersion: "v1.0.0"
+        useSharedCache: true, producerVersion: producer
       )
-    )
-    let relocatedPlan = PrivateHeaderGeneration.makePlan(
-      source: source,
-      output: output,
-      options: .init(
-        systemRoot: URL(fileURLWithPath: "/Runtime", isDirectory: true),
-        helperURLs: .init(
-          host: URL(fileURLWithPath: "/prepared/second/host"),
-          simulator: URL(fileURLWithPath: "/prepared/second/simulator")
-        ),
-        executionMode: secondMode,
-        producerVersion: "v1.0.0"
-      )
-    )
-    let changedProducerPlan = PrivateHeaderGeneration.makePlan(
-      source: source,
-      output: output,
-      options: .init(
-        systemRoot: URL(fileURLWithPath: "/Runtime", isDirectory: true),
-        helperURLs: relocatedPlan.options.helperURLs,
-        executionMode: secondMode,
-        producerVersion: "v1.1.0"
-      )
-    )
-    let first = PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-      firstPlan,
-      executionMode: firstMode,
-      sharedCacheCohort: nil
-    )
-    let relocated = PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-      relocatedPlan,
-      executionMode: secondMode,
-      sharedCacheCohort: nil
-    )
-    let changedProducer = PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-      changedProducerPlan,
-      executionMode: secondMode,
-      sharedCacheCohort: nil
-    )
-    let changedRuntime = PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-      relocatedPlan,
-      executionMode: .simulator(
-        deviceUDID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-        sourceRuntimeRoot: "/Runtime",
-        runtime: .init(
-          version: "27.0",
-          build: "24A9999z",
-          identifier: runtime.identifier,
-          runtimeRoot: runtime.runtimeRoot
-        )
-      ),
-      sharedCacheCohort: nil
-    )
+      return PrivateHeaderGeneration.GenerationExecutor.planFingerprint(plan, inventory: nil)
+    }
+
+    let first = fingerprint(location: "first")
+    let relocated = fingerprint(location: "second")
+    let changedProducer = fingerprint(location: "first", producer: "v1.1.0")
+    let changedRuntime = fingerprint(location: "first", build: "24A9999z")
 
     #expect(first == relocated)
     #expect(first != changedProducer)

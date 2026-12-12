@@ -68,7 +68,6 @@ struct PrivateHeaderKitRawDumpArgumentTests {
         #expect(parsed?.options.addHeadersFolder == true)
         #expect(parsed?.options.skipExisting == true)
         #expect(parsed?.options.onlyOneClass == "OnlyClass")
-        #expect(parsed?.options.useSharedCache == true)
         #expect(parsed?.options.expectedCacheUUID == UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
         #expect(parsed?.options.verbose == true)
         #expect(parsed?.options.useRuntimeFallback == true)
@@ -741,26 +740,9 @@ struct PrivateHeaderKitRawDumpSharedCacheTests {
         try validateExpectedCacheUUID(actual, actual: actual)
     }
 
-    @Test func loaderRejectsSharedCacheWithoutExpectedUUID() {
-        var options = DumpOptions(outputDir: URL(fileURLWithPath: "/tmp/out"))
-        options.useSharedCache = true
-
-        #expect(throws: DyldSharedCacheAccessError.missingExpectedUUID) {
-            _ = try RawMachOLoader(
-                options: options,
-                environment: [:],
-                sharedCacheFactory: { _ in
-                    Issue.record("shared-cache factory must not run without an expected UUID")
-                    throw DyldSharedCacheAccessError.unavailable
-                }
-            )
-        }
-    }
-
     @Test func cacheMissAndDiskFailureSurfaceTypedContext() throws {
         let cacheUUID = try #require(UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
         var options = DumpOptions(outputDir: URL(fileURLWithPath: "/tmp/out"))
-        options.useSharedCache = true
         options.expectedCacheUUID = cacheUUID
         let loader = try RawMachOLoader(
             options: options,

@@ -26,11 +26,9 @@ public struct PrivateHeaderKitRawDumpCLI {
             ? Array(arguments.dropFirst()) : arguments
         if args == [PrivateHeaderKitHelperCommand.sharedCacheInventory.rawValue] {
             do {
-                let data = try encodeSharedCacheInventory(makeSharedCacheInventory())
-                guard let payload = String(data: data, encoding: .utf8) else {
-                    throw CocoaError(.fileReadInapplicableStringEncoding)
-                }
-                print(payload)
+                var data = try encodeSharedCacheInventory(makeSharedCacheInventory())
+                data.append(0x0a)
+                try FileHandle.standardOutput.write(contentsOf: data)
             } catch {
                 fputs("privateheaderkit __shared-cache-inventory: error: \(error)\n", stderr)
                 exit(EXIT_FAILURE)

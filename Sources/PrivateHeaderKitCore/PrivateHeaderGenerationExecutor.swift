@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import PrivateHeaderKitHelperProtocol
 import PrivateHeaderKitSourceInspection
@@ -22,46 +21,23 @@ extension PrivateHeaderGeneration {
         PrivateHeaderGeneration.ProgressEvent
       ) -> Void
 
-    package struct SharedCacheCohort: Hashable, Sendable {
-      package let schemaVersion: Int
-      package let cacheUUID: UUID
-      package let imagePathDigest: String
-      let imagePaths: [String]
-
-      init(_ inventory: PrivateHeaderKitSharedCacheInventory) {
-        schemaVersion = inventory.schemaVersion
-        cacheUUID = inventory.cacheUUID
-        imagePaths = inventory.imagePaths
-        let digest = SHA256.hash(data: GenerationExecutor.canonicalFingerprintPayload(imagePaths))
-        imagePathDigest = digest.map { String(format: "%02x", $0) }.joined()
-      }
-    }
-
     package struct PreparedPlan: Sendable {
       package let plan: Plan
-      package let selectedTargetIDs: [String]
-      package let sharedCacheCohort: SharedCacheCohort?
+      let selectedTargetIDs: [String]
+      let expectedCacheUUID: UUID?
+      let fingerprint: String
       let selectedTargets: [TargetDiscovery.DiscoveredTarget]
 
       init(
         plan: Plan,
         selectedTargets: [TargetDiscovery.DiscoveredTarget],
-        sharedCacheCohort: SharedCacheCohort?
+        inventory: PrivateHeaderKitSharedCacheInventory?
       ) {
         self.plan = plan
         self.selectedTargets = selectedTargets
         self.selectedTargetIDs = selectedTargets.map(\.candidate.identifier)
-        self.sharedCacheCohort = sharedCacheCohort
-      }
-
-      package func withContinuation(_ continuation: Continuation) -> PreparedPlan {
-        var options = plan.options
-        options.continuation = continuation
-        return PreparedPlan(
-          plan: Plan(source: plan.source, output: plan.output, options: options),
-          selectedTargets: selectedTargets,
-          sharedCacheCohort: sharedCacheCohort
-        )
+        expectedCacheUUID = inventory?.cacheUUID
+        fingerprint = GenerationExecutor.planFingerprint(plan, inventory: inventory)
       }
     }
 
@@ -84,33 +60,18 @@ extension PrivateHeaderGeneration {
       self.dateProvider = dateProvider
     }
 
-    package func prepare(_ plan: Plan) async throws -> PreparedPlan {
-      try await Self.preparePlan(
-        plan,
-        sharedCacheInventoryRunner: sharedCacheInventoryRunner
-      )
-    }
-
-    /// The unfinished all-target run that `run(_:progressReporter:)` would continue, if any.
+    /// The unfinished all-target run that `run(_:continuation:progressReporter:)` would continue, if any.
     package func availableResumeSummary(
-      for preparedPlan: PreparedPlan
+      for preparedPlan: PreparedPlan,
+      continuation: Continuation = .automatic
     ) async throws -> ResumeSummary? {
       let plan = preparedPlan.plan
-      guard plan.options.targetQuery.requestsAllAvailableTargets,
-        plan.options.continuation != .restart
+      guard plan.targetQuery.requestsAllAvailableTargets,
+        continuation != .restart
       else { return nil }
-      guard let executionMode = plan.options.executionMode else {
-        throw GenerationError.missingExecutionConfiguration("executionMode")
-      }
       return try await withStore(for: plan) { store in
         let decision = try await Self.continuationDecision(
-          plan: plan,
-          targetIDs: preparedPlan.selectedTargetIDs,
-          fingerprint: Self.planFingerprint(
-            plan,
-            executionMode: executionMode,
-            sharedCacheCohort: preparedPlan.sharedCacheCohort
-          ),
+          preparedPlan, continuation: continuation,
           store: store,
           at: dateProvider()
         )
@@ -124,20 +85,13 @@ extension PrivateHeaderGeneration {
 
     package func run(
       _ preparedPlan: PreparedPlan,
+      continuation: Continuation = .automatic,
       progressReporter: ProgressReporter? = nil
     ) async throws -> RunSummary {
-      let plan = preparedPlan.plan
-      guard let helperURLs = plan.options.helperURLs else {
-        throw GenerationError.missingExecutionConfiguration("helperURLs")
-      }
-      guard let executionMode = plan.options.executionMode else {
-        throw GenerationError.missingExecutionConfiguration("executionMode")
-      }
-      return try await withStore(for: plan) { store in
+      try await withStore(for: preparedPlan.plan) { store in
         try await run(
           preparedPlan,
-          helperURLs: helperURLs,
-          executionMode: executionMode,
+          continuation: continuation,
           store: store,
           progressReporter: progressReporter
         )
@@ -207,8 +161,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
 
   fileprivate func run(
     _ preparedPlan: PreparedPlan,
-    helperURLs: Generation.RawDumping.HelperURLs,
-    executionMode: Generation.RawDumping.ExecutionMode,
+    continuation: Generation.Continuation,
     store: GenerationStore,
     progressReporter: ProgressReporter?
   ) async throws -> Generation.RunSummary {
@@ -219,16 +172,9 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     // Staging left behind by a terminated run holds nothing that was published.
     try Self.removeItemIfPresent(at: stagingDirectory)
 
-    let fingerprint = Self.planFingerprint(
-      plan,
-      executionMode: executionMode,
-      sharedCacheCohort: preparedPlan.sharedCacheCohort
-    )
     let targetIDsToRun: Set<String>
     switch try await Self.continuationDecision(
-      plan: plan,
-      targetIDs: targetIDs,
-      fingerprint: fingerprint,
+      preparedPlan, continuation: continuation,
       store: store,
       at: dateProvider()
     ) {
@@ -245,9 +191,9 @@ extension PrivateHeaderGeneration.GenerationExecutor {
       id: runID,
       plan: Generation.RunPlan(
         sourceIdentity: plan.source.storageIdentifier,
-        fingerprint: fingerprint,
+        fingerprint: preparedPlan.fingerprint,
         targetIDs: targetIDs,
-        isResumable: plan.options.targetQuery.requestsAllAvailableTargets
+        isResumable: plan.targetQuery.requestsAllAvailableTargets
       ),
       at: dateProvider()
     )
@@ -289,9 +235,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
           execution = try await executeTarget(
             target,
             plan: plan,
-            helperURLs: helperURLs,
-            executionMode: executionMode,
-            expectedCacheUUID: preparedPlan.sharedCacheCohort?.cacheUUID,
+            expectedCacheUUID: preparedPlan.expectedCacheUUID,
             stagingDirectory:
               stagingDirectory
               .appendingPathComponent(runID.rawValue, isDirectory: true)
@@ -433,22 +377,29 @@ extension PrivateHeaderGeneration.GenerationExecutor {
   fileprivate func executeTarget(
     _ target: TargetDiscovery.DiscoveredTarget,
     plan: Generation.Plan,
-    helperURLs: Generation.RawDumping.HelperURLs,
-    executionMode: Generation.RawDumping.ExecutionMode,
     expectedCacheUUID: UUID?,
     stagingDirectory: URL
   ) async throws -> TargetExecution {
     try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+    let inputPath: String
+    let logicalImagePath: String?
+    if case .application(let path) = target.source {
+      inputPath = target.inputPath
+      logicalImagePath = path
+    } else {
+      switch plan.executionMode {
+      case .host: inputPath = target.inputPath
+      case .simulator, .ssh: inputPath = target.source.logicalImagePath
+      }
+      logicalImagePath = nil
+    }
     let invocation = Generation.RawDumping.makeInvocation(
-      try Generation.RawDumping.Request(
-        helperURLs: helperURLs,
-        executionMode: executionMode,
-        inputPath: Self.inputPath(for: target, executionMode: executionMode),
-        stagingOutputDirectory: stagingDirectory,
-        options: plan.options.rawDumpingOptions,
-        expectedCacheUUID: expectedCacheUUID,
-        logicalImagePath: plan.options.applicationSource?.logicalImagePath
-      )
+      executionMode: plan.executionMode,
+      inputPath: inputPath,
+      stagingOutputDirectory: stagingDirectory,
+      preferRuntimeMetadata: plan.preferRuntimeMetadata,
+      expectedCacheUUID: expectedCacheUUID,
+      logicalImagePath: logicalImagePath
     )
 
     let rawResult: Generation.RawDumping.Result
@@ -468,9 +419,9 @@ extension PrivateHeaderGeneration.GenerationExecutor {
         at: dateProvider()
       )
     }
-    guard rawResult.diagnosticsReport.producerVersion == plan.options.producerVersion else {
+    guard rawResult.diagnosticsReport.producerVersion == plan.producerVersion else {
       throw Generation.GenerationError.producerVersionMismatch(
-        expected: plan.options.producerVersion,
+        expected: plan.producerVersion,
         actual: rawResult.diagnosticsReport.producerVersion
       )
     }
@@ -483,12 +434,8 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     let artifactRoot = target.artifactRoot
     let staged: StagedArtifacts
     do {
-      let runtimeRoot = plan.options.systemRoot?.path ?? ""
-      if plan.options.includesAnalysisBinary, let application = plan.options.applicationSource {
-        guard let binary = application.localBinaryURL else {
-          throw Generation.GenerationError.missingExecutionConfiguration(
-            "application analysis binary")
-        }
+      let runtimeRoot = plan.executionMode.systemRoot.path
+      if let binary = plan.application?.localBinaryURL {
         let directory = Self.stagedSourceDirectoryCandidates(
           for: target, in: stagingDirectory, runtimeRoot: runtimeRoot
         )[0].appendingPathComponent("Analysis", isDirectory: true)
@@ -501,7 +448,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
         in: stagingDirectory,
         runtimeRoot: runtimeRoot,
         artifactRoot: artifactRoot,
-        includesAnalysisBinary: plan.options.includesAnalysisBinary
+        includesAnalysisBinary: plan.application?.localBinaryURL != nil
       )
     } catch {
       return Self.failedExecution(

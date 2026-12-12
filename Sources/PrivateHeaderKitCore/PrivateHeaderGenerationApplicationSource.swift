@@ -57,8 +57,7 @@ extension PrivateHeaderGeneration {
         candidate: candidate,
         source: .application(logicalImagePath: logicalImagePath),
         artifactRoot: "Applications/" + identity.storageIdentifier + "/Headers",
-        inputPath: recoveredBinaryPath,
-        runtimeInputPath: recoveredBinaryPath
+        inputPath: recoveredBinaryPath
       )
       return .init(groups: [.init(selectionCandidate: candidate, primaryTarget: target, childTargets: [])])
     }

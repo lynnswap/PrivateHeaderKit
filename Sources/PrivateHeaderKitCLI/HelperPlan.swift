@@ -1,5 +1,4 @@
 import Foundation
-import PrivateHeaderKitCore
 import PrivateHeaderKitTooling
 
 #if canImport(Darwin)
@@ -8,22 +7,16 @@ import Darwin
 import Glibc
 #endif
 
-/// The helper executables a generation uses and, when the CLI runs from a package checkout,
-/// the builds that produce them.
+/// The selected helper and the SwiftPM command to build it in a package checkout.
 struct HelperPlan: Sendable {
-    let helperURLs: PrivateHeaderGeneration.RawDumping.HelperURLs
-    private let buildInvocations: [BuildInvocation]
+    let helperURL: URL
+    private let build: BuildInvocation?
 
     private struct BuildInvocation: Sendable {
         let command: [String]
         let cwd: URL
     }
 
-    /// Locates the helpers beside an installed CLI, or plans their builds when the CLI runs
-    /// from a package checkout.
-    ///
-    /// The helpers report the build version compiled into them, and generation rejects a
-    /// helper whose version differs from the CLI's.
     static func resolve(
         executableURL: URL,
         simulatorHelperPath: String?,
@@ -31,55 +24,22 @@ struct HelperPlan: Sendable {
         processRunner: any CommandRunning,
         simulatorArchitecture: String = defaultSimulatorArchitecture()
     ) async throws -> HelperPlan {
-        let explicitSimulatorURL = explicitSimulatorHelperURL(simulatorHelperPath)
-        if let explicitSimulatorURL, simulatorPlatform != nil {
-            try requireExecutableSimulatorHelper(explicitSimulatorURL)
+        if simulatorPlatform != nil, let url = explicitSimulatorHelperURL(simulatorHelperPath) {
+            try requireExecutableSimulatorHelper(url)
+            return HelperPlan(helperURL: url, build: nil)
         }
         guard let layout = swiftPMBuildProductLayout(for: executableURL) else {
-            let hostURL = defaultRawDumpHelperURL(executableURL: executableURL)
-            let simulatorURL = explicitSimulatorURL
-                ?? defaultSimulatorHelperURL(
-                    hostExecutableURL: hostURL,
-                    platform: simulatorPlatform ?? .iOS
-                )
-            if simulatorPlatform != nil {
-                try requireExecutableSimulatorHelper(simulatorURL)
-            }
-            return HelperPlan(
-                helperURLs: .init(host: hostURL, simulator: simulatorURL),
-                buildInvocations: []
-            )
+            let directory = executableURL.resolvingSymlinksInPath().deletingLastPathComponent()
+            let name = simulatorPlatform.map(installedSimulatorHelperName) ?? "privateheaderkit-raw-helper"
+            let url = directory.appendingPathComponent(name, isDirectory: false)
+            if simulatorPlatform != nil { try requireExecutableSimulatorHelper(url) }
+            return HelperPlan(helperURL: url, build: nil)
         }
 
-        let hostCommand = [
-            "swift", "build", "--force-resolved-versions", "-c", layout.configuration,
-        ]
-        let hostBinDirectory = try swiftPMBinDirectory(
-            from: await processRunner.runCapture(
-                hostCommand + ["--show-bin-path"],
-                env: nil,
-                cwd: layout.repoRoot
-            ),
-            destination: "host"
-        )
-        let hostURL = hostBinDirectory.appendingPathComponent(
-            "privateheaderkit-raw-helper",
-            isDirectory: false
-        )
-        var buildInvocations = [
-            BuildInvocation(
-                command: hostCommand + ["--product", "privateheaderkit-raw-helper"],
-                cwd: layout.repoRoot
-            )
-        ]
-
-        let simulatorURL: URL
-        if let explicitSimulatorURL {
-            simulatorURL = explicitSimulatorURL
-        } else if let simulatorPlatform {
-            let simulatorTriple = simulatorPlatform.swiftPMTriple(
-                architecture: simulatorArchitecture
-            )
+        var command = ["swift", "build", "--force-resolved-versions", "-c", layout.configuration]
+        let product: String
+        if let simulatorPlatform {
+            let triple = simulatorPlatform.swiftPMTriple(architecture: simulatorArchitecture)
             let sdkPath = try lastNonemptyOutputLine(
                 await processRunner.runCapture(
                     ["xcrun", "--sdk", simulatorPlatform.sdkName, "--show-sdk-path"],
@@ -88,48 +48,27 @@ struct HelperPlan: Sendable {
                 ),
                 failureMessage: "failed to resolve \(simulatorPlatform.userFacingSimulatorName) SDK path"
             )
-            let simulatorCommand = [
-                "swift", "build", "--force-resolved-versions", "-c", layout.configuration,
-                "--scratch-path",
-                SwiftPMBuildPaths.simulatorScratchURL(
-                    repoRoot: layout.repoRoot,
-                    triple: simulatorTriple
-                ).path,
-                "--sdk", sdkPath,
-                "--triple", simulatorTriple,
+            command += [
+                "--scratch-path", SwiftPMBuildPaths.simulatorScratchURL(repoRoot: layout.repoRoot, triple: triple).path,
+                "--sdk", sdkPath, "--triple", triple,
             ]
-            simulatorURL = try swiftPMBinDirectory(
-                from: await processRunner.runCapture(
-                    simulatorCommand + ["--show-bin-path"],
-                    env: nil,
-                    cwd: layout.repoRoot
-                ),
-                destination: simulatorPlatform.userFacingSimulatorName
-            ).appendingPathComponent("privateheaderkit-sim-helper", isDirectory: false)
-            buildInvocations.append(
-                BuildInvocation(
-                    command: simulatorCommand + ["--product", "privateheaderkit-sim-helper"],
-                    cwd: layout.repoRoot
-                )
-            )
+            product = "privateheaderkit-sim-helper"
         } else {
-            simulatorURL = defaultSimulatorHelperURL(hostExecutableURL: hostURL, platform: .iOS)
+            product = "privateheaderkit-raw-helper"
         }
+        let directory = try swiftPMBinDirectory(
+            from: await processRunner.runCapture(command + ["--show-bin-path"], env: nil, cwd: layout.repoRoot),
+            destination: simulatorPlatform?.userFacingSimulatorName ?? "host"
+        )
         return HelperPlan(
-            helperURLs: .init(host: hostURL, simulator: simulatorURL),
-            buildInvocations: buildInvocations
+            helperURL: directory.appendingPathComponent(product, isDirectory: false),
+            build: BuildInvocation(command: command + ["--product", product], cwd: layout.repoRoot)
         )
     }
 
-    /// Builds the helpers of a package checkout. An installed CLI has nothing to build.
-    func buildHelpers(using processRunner: any CommandRunning) async throws {
-        for invocation in buildInvocations {
-            _ = try await processRunner.runCapture(
-                invocation.command,
-                env: nil,
-                cwd: invocation.cwd
-            )
-        }
+    func buildIfNeeded(using processRunner: any CommandRunning) async throws {
+        guard let build else { return }
+        _ = try await processRunner.runCaptureData(build.command, env: nil, cwd: build.cwd)
     }
 
     /// The architecture SwiftPM builds the Simulator helper for on this Mac.
@@ -140,24 +79,6 @@ struct HelperPlan: Sendable {
         return "arm64"
     #endif
     }
-}
-
-private func defaultRawDumpHelperURL(executableURL: URL) -> URL {
-    let cohortExecutable = executableURL.resolvingSymlinksInPath()
-    return cohortExecutable.deletingLastPathComponent()
-        .appendingPathComponent("privateheaderkit-raw-helper", isDirectory: false)
-}
-
-private func defaultSimulatorHelperURL(
-    hostExecutableURL: URL,
-    platform: SimulatorPlatform
-) -> URL {
-    let cohortHelper = hostExecutableURL.resolvingSymlinksInPath()
-    return cohortHelper.deletingLastPathComponent()
-        .appendingPathComponent(
-            installedSimulatorHelperName(for: platform),
-            isDirectory: false
-        )
 }
 
 private func installedSimulatorHelperName(

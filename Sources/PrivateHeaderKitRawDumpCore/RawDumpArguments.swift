@@ -7,7 +7,6 @@ struct DumpOptions {
     var addHeadersFolder: Bool = false
     var skipExisting: Bool = false
     var onlyOneClass: String? = nil
-    var useSharedCache: Bool = false
     var expectedCacheUUID: UUID? = nil
     var verbose: Bool = false
     var useRuntimeFallback: Bool = false
@@ -34,6 +33,7 @@ func parseArguments(
 ) -> ParsedArguments? {
     var options = DumpOptions(outputDir: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
     var inputPath: String? = nil
+    var useSharedCache = false
     var index = 0
     while index < args.count {
         let arg = args[index]
@@ -66,7 +66,7 @@ func parseArguments(
             options.onlyOneClass = args[nextIndex]
             index += 1
         case "-c":
-            options.useSharedCache = true
+            useSharedCache = true
         case "--expected-cache-uuid":
             let nextIndex = index + 1
             guard nextIndex < args.count,
@@ -107,7 +107,7 @@ func parseArguments(
 
     guard let inputPath else { return nil }
     guard options.logicalImagePath == nil || !options.recursive else { return nil }
-    guard options.useSharedCache == (options.expectedCacheUUID != nil) else {
+    guard useSharedCache == (options.expectedCacheUUID != nil) else {
         return nil
     }
     guard (options.processHandshakeID == nil)

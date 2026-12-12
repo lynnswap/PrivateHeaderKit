@@ -109,22 +109,16 @@ struct SSHGenerateCommand: Sendable {
     case processIdentifier(Int32)
   }
 
+  enum Selection: Equatable, Sendable {
+    case system(PrivateHeaderGeneration.TargetQuery, preferRuntimeMetadata: Bool)
+    case application(ApplicationSelection, includesBinary: Bool)
+  }
+
   struct Options: Equatable, Sendable {
     let destination: String
     let outputBaseDirectory: String
-    let targetQuery: PrivateHeaderGeneration.TargetQuery
-    let continuationMode: PrivateHeaderKitContinuationMode?
-    var preferRuntimeMetadata = false
-    var application: ApplicationSelection? = nil
-    var includesAnalysisBinary = false
-
-    var continuation: PrivateHeaderGeneration.Continuation {
-      switch continuationMode {
-      case .resume: .resume
-      case .fresh: .restart
-      case nil: .automatic
-      }
-    }
+    let selection: Selection
+    let continuation: PrivateHeaderGeneration.Continuation
   }
 
   let options: Options
@@ -155,48 +149,32 @@ struct SSHGenerateCommand: Sendable {
       try await session.connect()
       deploymentStarted = true
       try await session.deploy(bundle: bundle)
-      let snapshot: DeviceSourceSnapshot?
-      let application: PrivateHeaderGeneration.ApplicationSourceSnapshot?
-      let source: PrivateHeaderGeneration.Source
-      if let selection = options.application {
-        let recovered = try await session.recoverApplication(selection, localDirectory: local, includesBinary: options.includesAnalysisBinary)
-        application = recovered.snapshot
-        snapshot = nil
-        source = try .init(
-          platform: .iOS, version: recovered.systemVersion.version, build: recovered.systemVersion.build,
-          metadataIsSeed: recovered.systemVersion.metadataIsSeed,
-          imageVariant: .iPhoneOSApplication(recovered.snapshot.identity)
+      let connection = PrivateHeaderGeneration.RawDumping.SSHConnection(
+        destination: session.destination, directory: session.directory, controlPath: session.controlPath
+      )
+      let output = PrivateHeaderGeneration.Output(
+        baseDirectory: URL(fileURLWithPath: options.outputBaseDirectory, isDirectory: true)
+      )
+      let plan: PrivateHeaderGeneration.Plan
+      switch options.selection {
+      case .application(let selection, let includesBinary):
+        let recovered = try await session.recoverApplication(
+          selection, localDirectory: local, includesBinary: includesBinary
         )
-      } else {
-        let collected = try await session.snapshot()
-        snapshot = collected
-        application = nil
-        source = try collected.source()
+        plan = try .init(
+          application: recovered.snapshot, systemVersion: recovered.systemVersion,
+          connection: connection, output: output
+        )
+      case .system(let query, let preferRuntimeMetadata):
+        plan = try await .init(
+          device: session.snapshot(), connection: connection, output: output,
+          targetQuery: query, preferRuntimeMetadata: preferRuntimeMetadata
+        )
       }
-      let request = GenerationRequest(
-        source: source,
-        output: .init(baseDirectory: URL(fileURLWithPath: options.outputBaseDirectory, isDirectory: true)),
-        options: .init(
-          targetQuery: options.targetQuery,
-          systemRoot: URL(fileURLWithPath: "/", isDirectory: true),
-          helperURLs: .init(
-            host: helperDirectory.appendingPathComponent("privateheaderkit-raw-helper"),
-            simulator: helperDirectory.appendingPathComponent("privateheaderkit-sim-helper"),
-            device: helper
-          ),
-          executionMode: .ssh(destination: options.destination, directory: session.directory, controlPath: session.controlPath),
-          rawDumpingOptions: .init(useSharedCache: application == nil, preferRuntimeMetadata: options.preferRuntimeMetadata),
-          continuation: options.continuation,
-          deviceSource: snapshot, applicationSource: application, includesAnalysisBinary: options.includesAnalysisBinary
-        )
-      )
       let prepared = try await PreparedGeneration(
-        request: request, processRunner: processRunner, recoveryReporter: console.error
+        plan: plan, processRunner: processRunner, recoveryReporter: console.error
       )
-      let result = try await prepared.runReporting(
-        to: console, continuation: options.continuation,
-        targetQuery: application?.identity.bundleIdentifier ?? options.targetQuery.rawValue
-      )
+      let result = try await prepared.runReporting(to: console, continuation: options.continuation)
       outcome = .success(result)
     } catch {
       outcome = .failure(error)

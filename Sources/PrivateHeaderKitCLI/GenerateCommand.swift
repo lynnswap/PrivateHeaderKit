@@ -1,6 +1,5 @@
 import Foundation
 import PrivateHeaderKitCore
-import PrivateHeaderKitHelperProtocol
 import PrivateHeaderKitTooling
 
 extension PrivateHeaderGeneration.Source.Platform {
@@ -29,18 +28,10 @@ struct GenerateCommand: Sendable {
         let systemRoot: String?
         let outputBaseDirectory: String
         let targetQuery: PrivateHeaderGeneration.TargetQuery
-        let continuationMode: PrivateHeaderKitContinuationMode?
+        let continuation: PrivateHeaderGeneration.Continuation
         let device: String?
         let simulatorHelperPath: String?
         var preferRuntimeMetadata = false
-
-        var continuation: PrivateHeaderGeneration.Continuation {
-            switch continuationMode {
-            case .resume: .resume
-            case .fresh: .restart
-            case nil: .automatic
-            }
-        }
     }
 
     let options: Options
@@ -56,17 +47,16 @@ struct GenerateCommand: Sendable {
     func run() async throws -> Int32 {
         let outcome = try await simulatorSession.run(for: options) { simulatorResolution in
             do {
-                let request = try await makeRequest(simulatorResolution: simulatorResolution)
+                let plan = try await makePlan(simulatorResolution: simulatorResolution)
                 do {
                     let preparedGeneration = try await PreparedGeneration(
-                        request: request,
+                        plan: plan,
                         processRunner: processRunner,
                         recoveryReporter: console.error
                     )
                     return try await preparedGeneration.runReporting(
                         to: console,
-                        continuation: options.continuation,
-                        targetQuery: options.targetQuery.rawValue
+                        continuation: options.continuation
                     )
                 } catch let error as PrivateHeaderGeneration.GenerationError {
                     let cancellationRequested = Task.isCancelled
@@ -77,8 +67,8 @@ struct GenerateCommand: Sendable {
                     }
                     let runStatus = renderPrivateHeaderKitGenerationError(
                         error,
-                        sourceDisplayName: request.source.displayName,
-                        targetQuery: options.targetQuery.rawValue,
+                        sourceDisplayName: plan.source.displayName,
+                        targetQuery: plan.targetDisplayName,
                         screenClearer: nil,
                         outputLogger: console.error
                     )
@@ -102,9 +92,8 @@ struct GenerateCommand: Sendable {
         return outcome.exitCode
     }
 
-    /// Describes the generation that the options ask for. Locates the helpers and, in a
-    /// package checkout, builds them.
-    func makeRequest(simulatorResolution: SimulatorResolution?) async throws -> GenerationRequest {
+    /// Describes the generation that the options ask for. Locates the helper and builds it in a package checkout.
+    func makePlan(simulatorResolution: SimulatorResolution?) async throws -> PrivateHeaderGeneration.Plan {
         let effectiveSource = try Self.effectiveSource(
             for: options,
             simulatorResolution: simulatorResolution
@@ -115,134 +104,86 @@ struct GenerateCommand: Sendable {
             simulatorPlatform: options.platform.simulatorPlatform,
             processRunner: processRunner
         )
-        try await helperPlan.buildHelpers(using: processRunner)
-        return try Self.makeRequest(
+        try await helperPlan.buildIfNeeded(using: processRunner)
+        return Self.makePlan(
             for: options,
             effectiveSource: effectiveSource,
-            helperURLs: helperPlan.helperURLs,
+            helperURL: helperPlan.helperURL,
             simulatorResolution: simulatorResolution
         )
     }
 
-    static func makeRequest(
+    static func makePlan(
         for options: Options,
-        helperURLs: PrivateHeaderGeneration.RawDumping.HelperURLs,
+        helperURL: URL,
         simulatorResolution: SimulatorResolution?
-    ) throws -> GenerationRequest {
-        try makeRequest(
+    ) throws -> PrivateHeaderGeneration.Plan {
+        try makePlan(
             for: options,
             effectiveSource: effectiveSource(for: options, simulatorResolution: simulatorResolution),
-            helperURLs: helperURLs,
+            helperURL: helperURL,
             simulatorResolution: simulatorResolution
         )
     }
 
-    private static func makeRequest(
+    private static func makePlan(
         for options: Options,
         effectiveSource: EffectiveSource,
-        helperURLs: PrivateHeaderGeneration.RawDumping.HelperURLs,
+        helperURL: URL,
         simulatorResolution: SimulatorResolution?
-    ) throws -> GenerationRequest {
+    ) -> PrivateHeaderGeneration.Plan {
         let source = effectiveSource.source
         let output = PrivateHeaderGeneration.Output(
             baseDirectory: URL(fileURLWithPath: options.outputBaseDirectory, isDirectory: true)
         )
-        let executionMode: PrivateHeaderGeneration.RawDumping.ExecutionMode
-        if options.platform.simulatorPlatform == nil {
-            executionMode = .host
-        } else {
-            guard let simulatorResolution else {
-                throw PrivateHeaderKitCLIError.missingSimulatorResolution
-            }
-            executionMode = .simulator(
-                deviceUDID: simulatorResolution.resolvedDevice.device.udid,
-                sourceRuntimeRoot: effectiveSource.systemRoot.path,
-                runtime: .init(
-                    version: simulatorResolution.runtime.version,
-                    build: simulatorResolution.runtime.build,
-                    identifier: simulatorResolution.runtime.identifier,
-                    runtimeRoot: canonicalDirectoryURL(
-                        path: simulatorResolution.runtime.runtimeRoot
-                    ).path
-                )
+        let simulator = simulatorResolution.map { resolution in
+            PrivateHeaderGeneration.RawDumping.Simulator(
+                deviceUDID: resolution.resolvedDevice.device.udid,
+                version: resolution.runtime.version,
+                build: resolution.runtime.build,
+                identifier: resolution.runtime.identifier,
+                runtimeRoot: canonicalDirectoryURL(path: resolution.runtime.runtimeRoot).path
             )
         }
-        let generationOptions = PrivateHeaderGeneration.Options(
+        return PrivateHeaderGeneration.Plan(
+            source: source,
+            output: output,
             targetQuery: options.targetQuery,
             systemRoot: effectiveSource.systemRoot,
-            helperURLs: helperURLs,
-            executionMode: executionMode,
-            rawDumpingOptions: PrivateHeaderGeneration.RawDumping.Options(
-                useSharedCache: effectiveSource.useSharedCache,
-                preferRuntimeMetadata: options.preferRuntimeMetadata,
-                helperEnvironment: ["PH_RUNTIME_ROOT": effectiveSource.systemRoot.path]
-            ),
-            continuation: options.continuation,
-            producerVersion: PrivateHeaderKitBuildInfo.version
+            helperURL: helperURL,
+            simulator: simulator,
+            useSharedCache: effectiveSource.useSharedCache,
+            preferRuntimeMetadata: options.preferRuntimeMetadata
         )
-        return GenerationRequest(source: source, output: output, options: generationOptions)
     }
 
     private static func effectiveSource(
         for options: Options,
         simulatorResolution: SimulatorResolution?
     ) throws -> EffectiveSource {
-        if let systemRoot = options.systemRoot {
-            let systemRootURL = canonicalDirectoryURL(path: systemRoot)
-            let build: String?
-            let metadataIsSeed: Bool
-            let useSharedCache: Bool
-            if options.platform.simulatorPlatform == nil {
-                build = options.build
-                metadataIsSeed = try RuntimeReleaseMetadata.isSeed(in: systemRootURL, layout: .macOS)
-                useSharedCache = systemRootURL.path == "/"
-            } else {
-                guard let simulatorResolution else {
-                    throw PrivateHeaderKitCLIError.missingSimulatorResolution
-                }
-                let identifiesSelectedRuntime = systemRootURL == canonicalDirectoryURL(
-                    path: simulatorResolution.runtime.runtimeRoot
-                )
-                build = options.build
-                    ?? (identifiesSelectedRuntime ? simulatorResolution.runtime.build : nil)
-                if identifiesSelectedRuntime {
-                    metadataIsSeed = simulatorResolution.metadataIsSeed
-                } else {
-                    metadataIsSeed = try RuntimeReleaseMetadata.isSeed(
-                        in: systemRootURL,
-                        layout: .simulator
-                    )
-                }
-                useSharedCache = identifiesSelectedRuntime
+        let systemRoot: URL
+        let build: String?
+        let metadataIsSeed: Bool
+        let useSharedCache: Bool
+        if options.platform == .macOS, let root = options.systemRoot {
+            systemRoot = canonicalDirectoryURL(path: root)
+            build = options.build
+            metadataIsSeed = try RuntimeReleaseMetadata.isSeed(in: systemRoot, layout: .macOS)
+            useSharedCache = systemRoot.path == "/"
+        } else {
+            guard let simulatorResolution else {
+                throw PrivateHeaderKitCLIError.missingSimulatorResolution
             }
-            return try validatedEffectiveSource(
-                options: options,
-                build: build,
-                systemRoot: systemRootURL,
-                metadataIsSeed: metadataIsSeed,
-                useSharedCache: useSharedCache
-            )
+            let runtime = simulatorResolution.runtime
+            let runtimeRoot = canonicalDirectoryURL(path: runtime.runtimeRoot)
+            systemRoot = options.systemRoot.map(canonicalDirectoryURL) ?? runtimeRoot
+            useSharedCache = systemRoot == runtimeRoot
+            build = options.build ?? (useSharedCache ? runtime.build : nil)
+            metadataIsSeed = useSharedCache
+                ? simulatorResolution.metadataIsSeed
+                : try RuntimeReleaseMetadata.isSeed(in: systemRoot, layout: .simulator)
         }
-        guard options.platform.simulatorPlatform != nil, let simulatorResolution else {
-            throw PrivateHeaderKitCLIError.missingSimulatorResolution
-        }
-        return try validatedEffectiveSource(
-            options: options,
-            build: options.build ?? simulatorResolution.runtime.build,
-            systemRoot: canonicalDirectoryURL(path: simulatorResolution.runtime.runtimeRoot),
-            metadataIsSeed: simulatorResolution.metadataIsSeed,
-            useSharedCache: true
-        )
-    }
-
-    private static func validatedEffectiveSource(
-        options: Options,
-        build: String?,
-        systemRoot: URL,
-        metadataIsSeed: Bool,
-        useSharedCache: Bool
-    ) throws -> EffectiveSource {
-        EffectiveSource(
+        return EffectiveSource(
             source: try PrivateHeaderGeneration.Source(
                 platform: options.platform,
                 version: options.version,

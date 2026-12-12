@@ -8,15 +8,7 @@ import PrivateHeaderKitSourceInspection
   import Glibc
 #endif
 
-package enum PrivateHeaderGeneration {
-  package static func makePlan(
-    source: Source,
-    output: Output,
-    options: Options
-  ) -> Plan {
-    Plan(source: source, output: output, options: options)
-  }
-}
+package enum PrivateHeaderGeneration {}
 
 extension PrivateHeaderGeneration {
   package struct Source: Hashable, Sendable {
@@ -388,43 +380,6 @@ extension PrivateHeaderGeneration {
     }
   }
 
-  package struct Options: Hashable, Sendable {
-    package var targetQuery: TargetQuery
-    package var systemRoot: URL?
-    package var helperURLs: RawDumping.HelperURLs?
-    package var executionMode: RawDumping.ExecutionMode?
-    package var rawDumpingOptions: RawDumping.Options
-    package var continuation: Continuation
-    package var producerVersion: String
-    package var deviceSource: DeviceSourceSnapshot?
-    package var applicationSource: ApplicationSourceSnapshot?
-    package var includesAnalysisBinary: Bool
-
-    package init(
-      targetQuery: TargetQuery = .allAvailable,
-      systemRoot: URL? = nil,
-      helperURLs: RawDumping.HelperURLs? = nil,
-      executionMode: RawDumping.ExecutionMode? = nil,
-      rawDumpingOptions: RawDumping.Options = RawDumping.Options(),
-      continuation: Continuation = .automatic,
-      producerVersion: String = PrivateHeaderKitBuildInfo.version,
-      deviceSource: DeviceSourceSnapshot? = nil,
-      applicationSource: ApplicationSourceSnapshot? = nil,
-      includesAnalysisBinary: Bool = false
-    ) {
-      self.targetQuery = targetQuery
-      self.systemRoot = systemRoot
-      self.helperURLs = helperURLs
-      self.executionMode = executionMode
-      self.rawDumpingOptions = rawDumpingOptions
-      self.continuation = continuation
-      self.producerVersion = producerVersion
-      self.deviceSource = deviceSource
-      self.applicationSource = applicationSource
-      self.includesAnalysisBinary = includesAnalysisBinary
-    }
-  }
-
   package struct Output: Hashable, Sendable {
     package let baseDirectory: URL
 
@@ -450,20 +405,96 @@ extension PrivateHeaderGeneration {
     }
   }
 
-  package struct Plan: Hashable, Sendable {
+  package struct Plan: Sendable {
+    enum Input: Sendable {
+      case local(useSharedCache: Bool)
+      case device(DeviceSourceSnapshot)
+      case application(ApplicationSourceSnapshot)
+    }
+
     package let source: Source
     package let output: Output
-    package let artifactDirectory: URL
-    package let stateDirectory: URL
-    package let options: Options
+    package var targetQuery: TargetQuery
+    package let executionMode: RawDumping.ExecutionMode
+    package let preferRuntimeMetadata: Bool
+    package let producerVersion: String
+    let input: Input
 
-    package init(source: Source, output: Output, options: Options) {
+    package init(
+      source: Source,
+      output: Output,
+      targetQuery: TargetQuery = .allAvailable,
+      systemRoot: URL,
+      helperURL: URL,
+      simulator: RawDumping.Simulator? = nil,
+      useSharedCache: Bool,
+      preferRuntimeMetadata: Bool = false,
+      producerVersion: String = PrivateHeaderKitBuildInfo.version
+    ) {
       self.source = source
       self.output = output
-      artifactDirectory = output.artifactDirectory(for: source)
-      stateDirectory = output.stateDirectory(for: source)
-      self.options = options
+      self.targetQuery = targetQuery
+      if let simulator {
+        executionMode = .simulator(helper: helperURL, systemRoot: systemRoot, simulator: simulator)
+      } else {
+        executionMode = .host(helper: helperURL, systemRoot: systemRoot)
+      }
+      self.preferRuntimeMetadata = preferRuntimeMetadata
+      self.producerVersion = producerVersion
+      input = .local(useSharedCache: useSharedCache)
     }
+
+    package init(
+      device: DeviceSourceSnapshot,
+      connection: RawDumping.SSHConnection,
+      output: Output,
+      targetQuery: TargetQuery,
+      preferRuntimeMetadata: Bool = false
+    ) throws {
+      source = try device.source()
+      self.output = output
+      self.targetQuery = targetQuery
+      executionMode = .ssh(connection)
+      self.preferRuntimeMetadata = preferRuntimeMetadata
+      producerVersion = PrivateHeaderKitBuildInfo.version
+      input = .device(device)
+    }
+
+    package init(
+      application: ApplicationSourceSnapshot,
+      systemVersion: PrivateHeaderKitOperatingSystemVersion,
+      connection: RawDumping.SSHConnection,
+      output: Output
+    ) throws {
+      source = try Source(
+        platform: .iOS, version: systemVersion.version, build: systemVersion.build,
+        metadataIsSeed: systemVersion.metadataIsSeed,
+        imageVariant: .iPhoneOSApplication(application.identity)
+      )
+      self.output = output
+      targetQuery = .allAvailable
+      executionMode = .ssh(connection)
+      preferRuntimeMetadata = false
+      producerVersion = PrivateHeaderKitBuildInfo.version
+      input = .application(application)
+    }
+
+    package var useSharedCache: Bool {
+      switch input {
+      case .local(let useSharedCache): useSharedCache
+      case .device: true
+      case .application: false
+      }
+    }
+
+    var application: ApplicationSourceSnapshot? {
+      guard case .application(let application) = input else { return nil }
+      return application
+    }
+
+    package var targetDisplayName: String { application?.identity.bundleIdentifier ?? targetQuery.rawValue }
+    package var artifactDirectory: URL { output.artifactDirectory(for: source) }
+    package var stateDirectory: URL { output.stateDirectory(for: source) }
 
     package var databaseURL: URL {
       stateDirectory.appendingPathComponent("generation.sqlite", isDirectory: false)
@@ -471,7 +502,6 @@ extension PrivateHeaderGeneration {
   }
 
   package enum GenerationError: Error, Equatable, CustomStringConvertible, Sendable {
-    case missingExecutionConfiguration(String)
     case producerVersionMismatch(expected: String, actual: String)
     case emptySharedCacheInventory(cacheUUID: UUID)
     case deviceCacheChanged(expected: UUID, actual: UUID)
@@ -485,8 +515,6 @@ extension PrivateHeaderGeneration {
 
     package var description: String {
       switch self {
-      case .missingExecutionConfiguration(let field):
-        "private header generation requires \(field)"
       case .producerVersionMismatch(let expected, let actual):
         "private header helper version mismatch (expected \(expected), actual \(actual))"
       case .deviceCacheChanged(let expected, let actual):

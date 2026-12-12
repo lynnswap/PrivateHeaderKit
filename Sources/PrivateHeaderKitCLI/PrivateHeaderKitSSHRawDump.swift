@@ -18,10 +18,12 @@ func runPrivateHeaderKitSSHRawDumpAttempt(
   _ invocation: PrivateHeaderGeneration.RawDumping.Invocation,
   processRunner: any CommandRunning
 ) async throws -> StreamingCommandResult {
-  guard case .ssh(let destination, _, let controlPath) = invocation.executionMode,
+  guard case .ssh(let connection) = invocation.executionMode,
         let remoteAttempt = invocation.remoteAttemptDirectory else {
     throw ToolingError.invalidArgument("SSH raw dump requires an SSH execution mode")
   }
+  let destination = connection.destination
+  let controlPath = connection.controlPath
   let recoveryDirectory = URL.temporaryDirectory.appendingPathComponent(
     "privateheaderkit-ssh-recovery-" + UUID().uuidString.lowercased(), isDirectory: true
   )
@@ -32,7 +34,7 @@ func runPrivateHeaderKitSSHRawDumpAttempt(
   let outcome: Result<StreamingCommandResult, any Error>
   do {
     outcome = .success(try await processRunner.runBuffered(
-      invocation.command, env: invocation.environment, cwd: nil
+      invocation.command, env: invocation.executionMode.environment, cwd: nil
     ))
   } catch {
     outcome = .failure(error)

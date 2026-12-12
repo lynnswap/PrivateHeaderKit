@@ -3,12 +3,6 @@ import PrivateHeaderKitCore
 import PrivateHeaderKitHelperProtocol
 import PrivateHeaderKitTooling
 
-struct GenerationRequest: Sendable {
-    let source: PrivateHeaderGeneration.Source
-    let output: PrivateHeaderGeneration.Output
-    let options: PrivateHeaderGeneration.Options
-}
-
 /// How a generation command ended: its exit status and, when a run started, that run's status.
 struct GenerationOutcome: Equatable, Sendable {
     let exitCode: Int32
@@ -24,13 +18,13 @@ struct PreparedGeneration: Sendable {
         case incompatibleResume(reason: String)
     }
 
-    let request: GenerationRequest
+    var plan: PrivateHeaderGeneration.Plan { preparedPlan.plan }
     private let executor: PrivateHeaderGeneration.GenerationExecutor
     private let preparedPlan: PrivateHeaderGeneration.GenerationExecutor.PreparedPlan
 
-    /// Resolves the targets that `request` selects.
+    /// Resolves the targets that `plan` selects.
     init(
-        request: GenerationRequest,
+        plan: PrivateHeaderGeneration.Plan,
         processRunner: any CommandRunning,
         recoveryReporter: @escaping PrivateHeaderKitOutputLogger
     ) async throws {
@@ -50,15 +44,8 @@ struct PreparedGeneration: Sendable {
                 )
             }
         )
-        self.request = request
         self.executor = executor
-        preparedPlan = try await executor.prepare(
-            PrivateHeaderGeneration.makePlan(
-                source: request.source,
-                output: request.output,
-                options: request.options
-            )
-        )
+        preparedPlan = try await executor.prepare(plan)
     }
 
     /// The unfinished all-target run that running this generation would continue, if any.
@@ -83,7 +70,8 @@ struct PreparedGeneration: Sendable {
         progressReporter: @escaping PrivateHeaderGeneration.GenerationExecutor.ProgressReporter
     ) async throws -> PrivateHeaderGeneration.RunSummary {
         try await executor.run(
-            preparedPlan.withContinuation(continuation),
+            preparedPlan,
+            continuation: continuation,
             progressReporter: progressReporter
         )
     }
@@ -94,14 +82,13 @@ struct PreparedGeneration: Sendable {
     func runReporting(
         to console: Console,
         continuation: PrivateHeaderGeneration.Continuation,
-        targetQuery: String,
         clearScreen: (@Sendable () -> Void)? = nil
     ) async throws -> GenerationOutcome {
         do {
             let result = try await run(
                 continuation,
                 progressReporter: privateHeaderKitProgressReporter(
-                    artifactDirectory: request.output.artifactDirectory(for: request.source),
+                    artifactDirectory: plan.artifactDirectory,
                     outputLogger: console.output,
                     failureLogger: console.error
                 )
@@ -109,8 +96,8 @@ struct PreparedGeneration: Sendable {
             clearScreen?()
             renderPrivateHeaderKitRunSummary(
                 result,
-                sourceDisplayName: request.source.displayName,
-                targetQuery: targetQuery,
+                sourceDisplayName: plan.source.displayName,
+                targetQuery: plan.targetDisplayName,
                 title: "Generation completed",
                 outputLogger: console.output
             )
@@ -124,8 +111,8 @@ struct PreparedGeneration: Sendable {
             }
             let runStatus = renderPrivateHeaderKitGenerationError(
                 error,
-                sourceDisplayName: request.source.displayName,
-                targetQuery: targetQuery,
+                sourceDisplayName: plan.source.displayName,
+                targetQuery: plan.targetDisplayName,
                 screenClearer: clearScreen,
                 outputLogger: console.error
             )
@@ -197,7 +184,7 @@ private func runPrivateHeaderKitRawDumpAttempt(
             )
         } else {
             processResult = try await processRunner.runBuffered(
-                invocation.command, env: invocation.environment, cwd: nil
+                invocation.command, env: invocation.executionMode.environment, cwd: nil
             )
         }
     } catch {
@@ -316,7 +303,7 @@ func capturePrivateHeaderKitSharedCacheInventory(
         operation: {
             try await processRunner.runCaptureData(
                 invocation.command,
-                env: invocation.environment,
+                env: invocation.executionMode.environment,
                 cwd: nil
             )
         }

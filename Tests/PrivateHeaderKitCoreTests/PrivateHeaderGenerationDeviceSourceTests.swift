@@ -63,7 +63,7 @@ struct PrivateHeaderGenerationDeviceSourceTests {
     #expect(source.releaseChannel == .beta)
     #expect(source.imageVariant == .iPhoneOS(architecture: "cpu16777228-sub2", cacheUUID: fixture.cacheUUID))
     #expect(catalog.groups.map(\.selectionCandidate.displayName) == ["SpringBoard", "libobjc.A.dylib"])
-    #expect(catalog.allExecutionTargets.map(\.runtimeInputPath) == [
+    #expect(catalog.allExecutionTargets.map(\.source.logicalImagePath) == [
       "/System/Library/PrivateFrameworks/SpringBoard.framework", "/usr/lib/libobjc.A.dylib",
     ])
   }
@@ -95,18 +95,12 @@ struct PrivateHeaderGenerationDeviceSourceTests {
     let snapshot = try fixture.snapshot()
     let output = PrivateHeaderGeneration.Output(baseDirectory: fixture.root.appendingPathComponent("Output"))
     func fingerprint(destination: String, directory: String, controlPath: String, preferRuntimeMetadata: Bool = false) throws -> String {
-      let mode = PrivateHeaderGeneration.RawDumping.ExecutionMode.ssh(destination: destination, directory: directory, controlPath: controlPath)
-      let plan = PrivateHeaderGeneration.makePlan(
-        source: try snapshot.source(), output: output,
-        options: .init(
-          systemRoot: URL(fileURLWithPath: "/"), executionMode: mode,
-          rawDumpingOptions: .init(useSharedCache: true, preferRuntimeMetadata: preferRuntimeMetadata),
-          deviceSource: snapshot
-        )
+      let plan = try PrivateHeaderGeneration.Plan(
+        device: snapshot,
+        connection: .init(destination: destination, directory: directory, controlPath: controlPath),
+        output: output, targetQuery: .allAvailable, preferRuntimeMetadata: preferRuntimeMetadata
       )
-      return PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-        plan, executionMode: mode, sharedCacheCohort: nil
-      )
+      return PrivateHeaderGeneration.GenerationExecutor.planFingerprint(plan, inventory: nil)
     }
     let first = try fingerprint(destination: "se", directory: "/tmp/privateheaderkit-first", controlPath: "/tmp/phk-ssh-first/master")
     let reconnected = try fingerprint(destination: "ssh://mobile@127.0.0.1:2222", directory: "/tmp/privateheaderkit-second", controlPath: "/tmp/phk-ssh-second/master")
