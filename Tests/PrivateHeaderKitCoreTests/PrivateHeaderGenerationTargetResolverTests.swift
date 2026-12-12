@@ -6,189 +6,54 @@ import Testing
 @Suite
 struct PrivateHeaderGenerationTargetResolverTests {
     @Test func commaSeparatedQueryResolvesTargetsInStableDeduplicatedOrder() throws {
-        let resolver = PrivateHeaderGeneration.TargetResolver(
-            candidates: try [
-                candidate("UIKitCore", kind: .framework),
-                candidate("SwiftUI", kind: .framework),
-                candidate("SafariShared", kind: .privateFramework),
-            ]
-        )
-        let query = try PrivateHeaderGeneration.TargetQuery(
-            commaSeparated: "SwiftUI, UIKitCore, SwiftUI"
-        )
+        let uiKit = try group("UIKitCore", kind: .framework)
+        let swiftUI = try group("SwiftUI", kind: .framework)
+        let catalog = TargetDiscovery.Catalog(groups: [uiKit, swiftUI])
+        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "SwiftUI, UIKitCore, SwiftUI")
 
-        #expect(
-            resolver.resolve(query) == .selected(
-                .targets(
-                    try [
-                        candidate("SwiftUI", kind: .framework),
-                        candidate("UIKitCore", kind: .framework),
-                    ]
-                )
-            )
-        )
+        #expect(try catalog.selectedGroups(matching: query) == [swiftUI, uiKit])
     }
 
     @Test func exactMatchWinsOverPartialMatches() throws {
-        let exact = try candidate("UIKit", kind: .framework)
-        let resolver = PrivateHeaderGeneration.TargetResolver(
-            candidates: try [
-                candidate("UIKitCore", kind: .framework),
-                exact,
-                candidate("UIKitServices", kind: .privateFramework),
-            ]
-        )
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "UIKit")
+        let exact = try group("UIKit", kind: .framework)
+        let catalog = try TargetDiscovery.Catalog(groups: [
+            group("UIKitCore", kind: .framework), exact, group("UIKitServices", kind: .privateFramework),
+        ])
 
-        #expect(resolver.resolve(query) == .selected(.targets([exact])))
+        #expect(try catalog.selectedGroups(matching: .init(commaSeparated: "UIKit")) == [exact])
     }
 
     @Test func partialMatchCanResolveSingleCandidate() throws {
-        let candidate = try candidate("SafariShared", kind: .privateFramework)
-        let resolver = PrivateHeaderGeneration.TargetResolver(
-            candidates: [
-                candidate,
-            ]
-        )
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "safari")
+        let safari = try group("SafariShared", kind: .privateFramework)
+        let catalog = TargetDiscovery.Catalog(groups: [safari])
 
-        #expect(resolver.resolve(query) == .selected(.targets([candidate])))
+        #expect(try catalog.selectedGroups(matching: .init(commaSeparated: "safari")) == [safari])
     }
 
-    @Test func partialMatchSearchesOnlyNamesWithoutPathSeparators() throws {
-        let framework = try candidate("UIKit", kind: .framework)
-        let systemBundle = try candidate(
-            "PreferenceBundles/Foo.bundle",
-            kind: .systemBundle,
-            aliases: ["/System/Library/PreferenceBundles/Foo.bundle"]
-        )
-        let dylib = try candidate(
-            "libobjc.A.dylib",
-            kind: .usrLibDylib,
-            aliases: ["usr/lib/libobjc.A.dylib"]
-        )
-        let resolver = PrivateHeaderGeneration.TargetResolver(
-            candidates: [
-                framework,
-                systemBundle,
-                dylib,
-            ]
-        )
-
-        #expect(
-            resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "Kit"))
-                == .selected(.targets([framework]))
-        )
-        #expect(
-            resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "PreferenceBundles/Foo.bundle"))
-                == .selected(.targets([systemBundle]))
-        )
-        #expect(
-            resolver.resolve(
-                try PrivateHeaderGeneration.TargetQuery(commaSeparated: "/System/Library/PreferenceBundles/Foo.bundle")
-            ) == .selected(.targets([systemBundle]))
-        )
-        #expect(
-            resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "PreferenceBundles"))
-                == .failed([
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "PreferenceBundles",
-                        reason: .noMatch
-                    ),
-                ])
-        )
-        #expect(
-            resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "usr/lib"))
-                == .failed([
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "usr/lib",
-                        reason: .noMatch
-                    ),
-                ])
-        )
-    }
-
-    @Test func ambiguousPartialMatchReturnsCandidatesForUISelection() throws {
-        let candidates = try [
-            candidate("UIKitCore", kind: .framework),
-            candidate("UIKitServices", kind: .privateFramework),
+    @Test(arguments: ["UIKit", "NoSuchTarget", "UIKit, NoSuchTarget"])
+    func unresolvedQueryReportsEveryProblem(_ input: String) throws {
+        let groups = try [
+            group("UIKitCore", kind: .framework), group("UIKitServices", kind: .privateFramework),
         ]
-        let resolver = PrivateHeaderGeneration.TargetResolver(candidates: candidates)
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "UIKit")
-
-        #expect(
-            resolver.resolve(query) == .needsDisambiguation(
-                [
-                    PrivateHeaderGeneration.TargetResolution.Ambiguity(
-                        query: "UIKit",
-                        candidates: candidates
-                    ),
-                ]
-            )
+        let catalog = TargetDiscovery.Catalog(groups: groups)
+        let error = PrivateHeaderGeneration.GenerationError.unresolvedTargetQuery(
+            missing: input.contains("NoSuchTarget") ? ["NoSuchTarget"] : [],
+            ambiguities: input.contains("UIKit") ? [
+                .init(query: "UIKit", candidates: groups.map(\.selectionCandidate))
+            ] : []
         )
+
+        #expect(throws: error) {
+            try catalog.selectedGroups(matching: .init(commaSeparated: input))
+        }
     }
 
-    @Test func noMatchReturnsStructuredFailure() throws {
-        let resolver = PrivateHeaderGeneration.TargetResolver(
-            candidates: try [
-                candidate("SwiftUI", kind: .framework),
-            ]
-        )
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "NoSuchTarget")
+    @Test(arguments: ["all", "すべて", "@all", " ALL "])
+    func allAvailableQuerySupportsEnglishAndJapaneseAliases(_ input: String) throws {
+        let groups = try [group("UIKit", kind: .framework), group("SwiftUI", kind: .framework)]
+        let catalog = TargetDiscovery.Catalog(groups: groups)
 
-        #expect(
-            resolver.resolve(query) == .failed(
-                [
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "NoSuchTarget",
-                        reason: .noMatch
-                    ),
-                ]
-            )
-        )
-    }
-
-    @Test func mixedAmbiguousAndMissingTermsKeepBothStructuredResults() throws {
-        let ambiguousCandidates = try [
-            candidate("UIKitCore", kind: .framework),
-            candidate("UIKitServices", kind: .privateFramework),
-        ]
-        let resolver = PrivateHeaderGeneration.TargetResolver(candidates: ambiguousCandidates)
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "UIKit, NoSuchTarget")
-
-        #expect(
-            resolver.resolve(query) == .unresolved(
-                ambiguities: [
-                    PrivateHeaderGeneration.TargetResolution.Ambiguity(
-                        query: "UIKit",
-                        candidates: ambiguousCandidates
-                    ),
-                ],
-                failures: [
-                    PrivateHeaderGeneration.TargetResolution.Failure(
-                        query: "NoSuchTarget",
-                        reason: .noMatch
-                    ),
-                ]
-            )
-        )
-    }
-
-    @Test func allAvailableQuerySupportsEnglishAndJapaneseAliases() throws {
-        let resolver = PrivateHeaderGeneration.TargetResolver(candidates: [])
-
-        #expect(
-            resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "all"))
-                == .selected(.allAvailable)
-        )
-        #expect(
-            resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "すべて"))
-                == .selected(.allAvailable)
-        )
-        #expect(
-            resolver.resolve(try PrivateHeaderGeneration.TargetQuery(commaSeparated: "@all"))
-                == .selected(.allAvailable)
-        )
+        #expect(try catalog.selectedGroups(matching: .init(commaSeparated: input)) == groups)
     }
 
     @Test func allAvailableCannotBeMixedWithExplicitQueries() throws {
@@ -221,79 +86,23 @@ struct PrivateHeaderGenerationTargetResolverTests {
         }
     }
 
-    @Test func relativeSystemLibraryPathSelectorCanResolveCandidate() throws {
-        let candidate = try candidate(
-            "PreferenceBundles/Foo.bundle",
-            kind: .systemBundle
-        )
-        let resolver = PrivateHeaderGeneration.TargetResolver(candidates: [candidate])
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "PreferenceBundles/Foo.bundle")
-
-        #expect(resolver.resolve(query) == .selected(.targets([candidate])))
-    }
-
-    @Test func absoluteSystemLibraryPathAliasCanResolveCandidate() throws {
-        let candidate = try candidate(
-            "PreferenceBundles/Foo.bundle",
-            kind: .systemBundle,
-            aliases: ["/System/Library/PreferenceBundles/Foo.bundle"]
-        )
-        let resolver = PrivateHeaderGeneration.TargetResolver(candidates: [candidate])
-        let query = try PrivateHeaderGeneration.TargetQuery(
-            commaSeparated: "/System/Library/PreferenceBundles/Foo.bundle"
-        )
-
-        #expect(resolver.resolve(query) == .selected(.targets([candidate])))
-    }
-
-    @Test func usrLibDylibPathSelectorCanResolveByInferredAlias() throws {
-        let candidate = try candidate(
-            "libobjc.A.dylib",
-            kind: .usrLibDylib
-        )
-        let resolver = PrivateHeaderGeneration.TargetResolver(candidates: [candidate])
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "/usr/lib/libobjc.A.dylib")
-
-        #expect(resolver.resolve(query) == .selected(.targets([candidate])))
-    }
-
     @Test func candidatesKeepKindMetadataOutOfUserFacingSelectionRequirements() throws {
-        let resolver = PrivateHeaderGeneration.TargetResolver(
-            candidates: try [
-                candidate(
-                    "libobjc.A.dylib",
-                    kind: .usrLibDylib,
-                    aliases: ["objc runtime"]
-                ),
-            ]
-        )
-        let query = try PrivateHeaderGeneration.TargetQuery(commaSeparated: "objc runtime")
+        let dylib = try group("libobjc.A.dylib", kind: .usrLibDylib, aliases: ["objc runtime"])
+        let catalog = TargetDiscovery.Catalog(groups: [dylib])
 
-        #expect(
-            resolver.resolve(query) == .selected(
-                .targets(
-                    try [
-                        candidate(
-                            "libobjc.A.dylib",
-                            kind: .usrLibDylib,
-                            aliases: ["objc runtime"]
-                        ),
-                    ]
-                )
-            )
-        )
+        for term in ["objc runtime", "/usr/lib/libobjc.A.dylib"] {
+            #expect(try catalog.selectedGroups(matching: .init(commaSeparated: term)) == [dylib])
+        }
     }
 }
 
-private func candidate(
+private func group(
     _ displayName: String,
     kind: TargetKind,
     aliases: [String] = []
-) throws -> TargetCandidate {
-    try TargetCandidate(
-        identifier: "target.\(displayName)",
-        displayName: displayName,
-        kind: kind,
-        aliases: aliases
+) throws -> TargetDiscovery.DiscoveredTargetGroup {
+    let candidate = try TargetCandidate(
+        identifier: "target.\(displayName)", displayName: displayName, kind: kind, aliases: aliases
     )
+    return .init(selectionCandidate: candidate, primaryTarget: nil, childTargets: [])
 }

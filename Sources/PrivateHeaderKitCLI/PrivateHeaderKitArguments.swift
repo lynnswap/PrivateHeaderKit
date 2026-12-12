@@ -29,8 +29,12 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
     @Option(name: .customLong("out"), help: "Base directory for generated headers and state. Use alone to start the wizard.")
     var outputBaseDirectory: String?
 
-    @Option(name: .customLong("target"), help: "Target query, or 'all'.")
-    var targetQuery: String?
+    @Option(
+        name: .customLong("target"),
+        help: "Target query, or 'all'.",
+        transform: { try PrivateHeaderGeneration.TargetQuery(commaSeparated: $0) }
+    )
+    var targetQuery: PrivateHeaderGeneration.TargetQuery?
 
     @Option(name: .customLong("ssh"), help: "SSH destination for an iPhoneOS source (alias or ssh:// URI).")
     var sshDestination: String?
@@ -111,15 +115,14 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
                 }
                 return .generateSSH(.init(
                     destination: sshDestination, outputBaseDirectory: outputBaseDirectory,
-                    targetQuery: "all", continuationMode: continuationMode,
+                    targetQuery: .allAvailable, continuationMode: continuationMode,
                     application: selection, includesAnalysisBinary: includesAnalysisBinary
                 ))
             }
             guard !includesAnalysisBinary else { throw ValidationError("--include-binary requires --app or --pid") }
-            guard let targetQuery, !targetQuery.isEmpty else {
+            guard let targetQuery else {
                 throw ValidationError("Missing expected argument '--target <target>'")
             }
-            try GenerateCommand.validateTargetQuery(targetQuery)
             return .generateSSH(.init(
                 destination: sshDestination, outputBaseDirectory: outputBaseDirectory,
                 targetQuery: targetQuery, continuationMode: continuationMode,
@@ -141,7 +144,7 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
         guard let outputBaseDirectory else {
             throw ValidationError("Missing expected argument '--out <out>'")
         }
-        guard let targetQuery, !targetQuery.isEmpty else {
+        guard let targetQuery else {
             throw ValidationError("Missing expected argument '--target <target>'")
         }
         if platform == .macOS, systemRoot?.isEmpty != false {
@@ -156,7 +159,6 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
         if let simulatorHelperPath, simulatorHelperPath.isEmpty {
             throw ValidationError("Argument '--sim-helper <sim-helper>' must not be empty")
         }
-        try GenerateCommand.validateTargetQuery(targetQuery)
         try PrivateHeaderGeneration.Source.validateIdentity(
             platform: platform.corePlatform,
             version: sourceVersion,

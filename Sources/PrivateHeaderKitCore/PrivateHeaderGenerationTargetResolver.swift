@@ -2,26 +2,25 @@ import Foundation
 import PrivateHeaderKitSourceInspection
 
 extension PrivateHeaderGeneration {
-    package enum TargetSelection: Hashable, Sendable {
-        case allAvailable
-        case targets([TargetCandidate])
-    }
-
     package struct TargetQuery: Hashable, Sendable {
-        let rawValue: String
+        package static let allAvailable = TargetQuery()
+        package let rawValue: String
         let terms: [String]
+        let requestsAllAvailableTargets: Bool
+
+        private init() {
+            rawValue = "all"
+            terms = [rawValue]
+            requestsAllAvailableTargets = true
+        }
 
         package init(commaSeparated rawValue: String) throws {
             let terms = rawValue
                 .split(separator: ",", omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            try Self.validate(terms: terms)
             self.rawValue = rawValue
             self.terms = terms
-        }
-
-        var requestsAllAvailableTargets: Bool {
-            terms.count == 1 && Self.allAvailableTerms.contains(Self.normalize(terms[0]))
+            requestsAllAvailableTargets = try Self.validateAndCheckForAll(terms: terms)
         }
 
         private static let allAvailableTerms: Set<String> = [
@@ -32,7 +31,7 @@ extension PrivateHeaderGeneration {
         private static let systemLibraryPrefix = "/System/Library/"
         private static let usrLibPrefix = "/usr/lib/"
 
-        private static func validate(terms: [String]) throws {
+        private static func validateAndCheckForAll(terms: [String]) throws -> Bool {
             guard !terms.isEmpty else {
                 throw ValidationError.emptyComponent(field: "query")
             }
@@ -42,8 +41,7 @@ extension PrivateHeaderGeneration {
                 guard !term.isEmpty else {
                     throw ValidationError.emptyComponent(field: "target name")
                 }
-                let normalizedTerm = normalize(term)
-                if allAvailableTerms.contains(normalizedTerm) {
+                if allAvailableTerms.contains(term.lowercased()) {
                     requestedAll = true
                     continue
                 }
@@ -55,10 +53,7 @@ extension PrivateHeaderGeneration {
             if requestedAll && terms.count > 1 {
                 throw ValidationError.invalidAllTargetsCombination
             }
-        }
-
-        private static func normalize(_ value: String) -> String {
-            value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return requestedAll
         }
 
         private static func isSafeTargetSelector(_ value: String) -> Bool {
@@ -97,120 +92,13 @@ extension PrivateHeaderGeneration {
         }
     }
 
-    struct TargetResolver: Hashable, Sendable {
+    package struct TargetAmbiguity: Hashable, Sendable {
+        let query: String
         let candidates: [TargetCandidate]
 
-        init(candidates: [TargetCandidate]) {
-            self.candidates = candidates
-        }
-
-        func resolve(_ query: TargetQuery) -> TargetResolution {
-            if query.requestsAllAvailableTargets {
-                return .selected(.allAvailable)
-            }
-
-            var selected: [TargetCandidate] = []
-            var selectedIDs: Set<String> = []
-            var ambiguities: [TargetResolution.Ambiguity] = []
-            var failures: [TargetResolution.Failure] = []
-
-            for term in query.terms {
-                let matches = matches(for: term)
-                switch matches.count {
-                case 0:
-                    failures.append(
-                        TargetResolution.Failure(
-                            query: term,
-                            reason: .noMatch
-                        )
-                    )
-                case 1:
-                    let candidate = matches[0]
-                    if selectedIDs.insert(candidate.identifier).inserted {
-                        selected.append(candidate)
-                    }
-                default:
-                    ambiguities.append(
-                        TargetResolution.Ambiguity(
-                            query: term,
-                            candidates: matches
-                        )
-                    )
-                }
-            }
-
-            if !ambiguities.isEmpty, !failures.isEmpty {
-                return .unresolved(ambiguities: ambiguities, failures: failures)
-            }
-            if !failures.isEmpty {
-                return .failed(failures)
-            }
-            if !ambiguities.isEmpty {
-                return .needsDisambiguation(ambiguities)
-            }
-            return .selected(.targets(selected))
-        }
-
-        private func matches(for term: String) -> [TargetCandidate] {
-            let normalizedTerm = Self.normalize(term)
-            let exactMatches = candidates.filter { candidate in
-                candidate.searchableNames.contains { Self.normalize($0) == normalizedTerm }
-            }
-            if !exactMatches.isEmpty {
-                return exactMatches
-            }
-
-            return candidates.filter { candidate in
-                candidate.partialSearchableNames.contains { Self.normalize($0).contains(normalizedTerm) }
-            }
-        }
-
-        private static func normalize(_ value: String) -> String {
-            value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        }
-    }
-
-    package enum TargetResolution: Hashable, Sendable {
-        case selected(TargetSelection)
-        case needsDisambiguation([Ambiguity])
-        case failed([Failure])
-        case unresolved(ambiguities: [Ambiguity], failures: [Failure])
-
-        package struct Ambiguity: Hashable, Sendable {
-            let query: String
-            let candidates: [TargetCandidate]
-
-            init(query: String, candidates: [TargetCandidate]) {
-                self.query = query
-                self.candidates = candidates
-            }
-        }
-
-        package struct Failure: Hashable, Sendable {
-            let query: String
-            let reason: FailureReason
-
-            init(query: String, reason: FailureReason) {
-                self.query = query
-                self.reason = reason
-            }
-        }
-
-        enum FailureReason: String, Hashable, Sendable {
-            case noMatch
-        }
-
         var diagnostics: [String] {
-            switch self {
-            case .selected:
-                []
-            case .needsDisambiguation(let ambiguities):
-                ambiguities.flatMap(\.diagnostics)
-            case .failed(let failures):
-                failures.map { "no target matches \"\($0.query)\"" }
-            case .unresolved(let ambiguities, let failures):
-                failures.map { "no target matches \"\($0.query)\"" }
-                    + ambiguities.flatMap(\.diagnostics)
+            ["target \"\(query)\" matches multiple candidates:"] + candidates.map { candidate in
+                "  " + (candidate.aliases.first { $0.hasPrefix("/") } ?? candidate.displayName)
             }
         }
     }
@@ -233,16 +121,50 @@ extension PrivateHeaderGeneration {
     }
 }
 
-extension PrivateHeaderGeneration.TargetResolution.Ambiguity {
-    fileprivate var diagnostics: [String] {
-        ["target \"\(query)\" matches multiple candidates:"] + candidates.map { candidate in
-            "  " + (candidate.aliases.first { $0.hasPrefix("/") } ?? candidate.displayName)
-        }
-    }
-}
-
 extension TargetDiscovery.Catalog {
-    var resolver: PrivateHeaderGeneration.TargetResolver {
-        PrivateHeaderGeneration.TargetResolver(candidates: resolverCandidates)
+    func selectedGroups(
+        matching query: PrivateHeaderGeneration.TargetQuery
+    ) throws -> [TargetDiscovery.DiscoveredTargetGroup] {
+        if query.requestsAllAvailableTargets { return groups }
+
+        var selected: [TargetDiscovery.DiscoveredTargetGroup] = []
+        var selectedIDs: Set<String> = []
+        var missing: [String] = []
+        var ambiguities: [PrivateHeaderGeneration.TargetAmbiguity] = []
+        for term in query.terms {
+            let matches = matchingGroups(for: term)
+            switch matches.count {
+            case 0:
+                missing.append(term)
+            case 1:
+                let group = matches[0]
+                if selectedIDs.insert(group.selectionCandidate.identifier).inserted {
+                    selected.append(group)
+                }
+            default:
+                ambiguities.append(.init(query: term, candidates: matches.map(\.selectionCandidate)))
+            }
+        }
+        guard missing.isEmpty, ambiguities.isEmpty else {
+            throw PrivateHeaderGeneration.GenerationError.unresolvedTargetQuery(
+                missing: missing, ambiguities: ambiguities
+            )
+        }
+        return selected
+    }
+
+    private func matchingGroups(for term: String) -> [TargetDiscovery.DiscoveredTargetGroup] {
+        let normalizedTerm = term.lowercased()
+        let exact = groups.filter { group in
+            group.selectionCandidate.searchableNames.contains {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalizedTerm
+            }
+        }
+        if !exact.isEmpty { return exact }
+        return groups.filter { group in
+            group.selectionCandidate.partialSearchableNames.contains {
+                $0.lowercased().contains(normalizedTerm)
+            }
+        }
     }
 }

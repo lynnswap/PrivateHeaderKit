@@ -397,7 +397,7 @@ private struct SimulatorRecoveryFixture: Sendable {
             source: try .init(platform: .iOS, version: "27.0", build: "24A1", metadataIsSeed: false),
             output: .init(baseDirectory: root.appendingPathComponent("Output", isDirectory: true)),
             options: .init(
-                targetRequest: .query("Foo,Bar"),
+                targetQuery: try .init(commaSeparated: "Foo,Bar"),
                 systemRoot: runtimeRoot,
                 helperURLs: helperURLs,
                 executionMode: executionMode,

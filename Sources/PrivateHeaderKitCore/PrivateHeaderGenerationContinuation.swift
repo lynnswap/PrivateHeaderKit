@@ -73,7 +73,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     at date: Date
   ) async throws -> PrivateHeaderGeneration.ContinuationDecision {
     let continuation = plan.options.continuation
-    guard plan.options.targetRequest.requestsAllTargets, continuation != .restart else {
+    guard plan.options.targetQuery.requestsAllAvailableTargets, continuation != .restart else {
       return .generate
     }
     let availableTargetIDs = Self.targetIDsWithAllArtifactsPresent(

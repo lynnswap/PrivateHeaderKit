@@ -21,7 +21,7 @@ struct PrivateHeaderKitSSHGenerationTests {
     }
     #expect(command.destination == destination)
     #expect(command.outputBaseDirectory == "/tmp/Headers")
-    #expect(command.targetQuery == "SpringBoard,SpringBoardUI")
+    #expect(command.targetQuery.rawValue == "SpringBoard,SpringBoardUI")
     #expect(command.continuation == .resume)
     #expect(!command.preferRuntimeMetadata)
   }
@@ -249,7 +249,7 @@ struct PrivateHeaderKitSSHGenerationTests {
     let errors = SSHTestMessages()
     do {
       _ = try await SSHGenerateCommand(
-        options: .init(destination: "iphone-se", outputBaseDirectory: fixture.output.path, targetQuery: "libobjc.A.dylib", continuationMode: nil),
+        options: .init(destination: "iphone-se", outputBaseDirectory: fixture.output.path, targetQuery: try .init(commaSeparated: "libobjc.A.dylib"), continuationMode: nil),
         executableURL: fixture.executable, processRunner: runner,
         console: Console(output: { _ in }, error: errors.append)
       ).run()
@@ -397,7 +397,7 @@ struct PrivateHeaderKitSSHGenerationTests {
     let request = GenerationRequest(
       source: try snapshot.source(), output: .init(baseDirectory: fixture.output),
       options: .init(
-        targetRequest: .query("libobjc.A.dylib"), systemRoot: URL(fileURLWithPath: "/"),
+        targetQuery: try .init(commaSeparated: "libobjc.A.dylib"), systemRoot: URL(fileURLWithPath: "/"),
         helperURLs: .init(host: helper, simulator: helper, device: helper),
         executionMode: .ssh(destination: "iphone-se", directory: "/tmp/phk-fixture"),
         rawDumpingOptions: .init(useSharedCache: true), deviceSource: snapshot

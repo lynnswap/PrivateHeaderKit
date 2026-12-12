@@ -76,7 +76,7 @@ struct PrivateHeaderKitCLIArgumentTests {
                     build: "24A123",
                     systemRoot: nil,
                     outputBaseDirectory: "/tmp/headers",
-                    targetQuery: "SwiftUI,UIKit",
+                    targetQuery: try .init(commaSeparated: "SwiftUI,UIKit"),
                     continuationMode: .resume,
                     device: "SIM-001",
                     simulatorHelperPath: "/tmp/sim-helper"
@@ -139,7 +139,7 @@ struct PrivateHeaderKitCLIArgumentTests {
                     build: "24R5325f",
                     systemRoot: nil,
                     outputBaseDirectory: "/tmp/headers",
-                    targetQuery: "WatchKit",
+                    targetQuery: try .init(commaSeparated: "WatchKit"),
                     continuationMode: nil,
                     device: "WATCH-001",
                     simulatorHelperPath: nil
@@ -623,7 +623,7 @@ struct PrivateHeaderKitCLIExecutionTests {
             build: "20E772520a",
             systemRoot: publicRoot.path,
             outputBaseDirectory: "/tmp/PrivateHeaderKit",
-            targetQuery: "all",
+            targetQuery: .allAvailable,
             continuationMode: .fresh,
             device: nil,
             simulatorHelperPath: nil
@@ -1214,7 +1214,7 @@ struct PrivateHeaderKitCLIExecutionTests {
         let command = GenerateCommand.Options(
             platform: .iOS, version: "27.0", build: "24A123", systemRoot: nil,
             outputBaseDirectory: root.appendingPathComponent("Output").path,
-            targetQuery: "Foo", continuationMode: nil, device: nil, simulatorHelperPath: nil
+            targetQuery: try .init(commaSeparated: "Foo"), continuationMode: nil, device: nil, simulatorHelperPath: nil
         )
         do {
             _ = try await SimulatorSession.resolve(for: command, processRunner: runner)
@@ -1308,7 +1308,7 @@ struct PrivateHeaderKitCLIExecutionTests {
                 baseDirectory: root.appendingPathComponent("Output", isDirectory: true)
             ),
             options: PrivateHeaderGeneration.Options(
-                targetRequest: .query("/usr/lib/libCacheOnly.dylib"),
+                targetQuery: try .init(commaSeparated: "/usr/lib/libCacheOnly.dylib"),
                 systemRoot: systemRoot,
                 helperURLs: helperURLs,
                 executionMode: .host,
@@ -2102,7 +2102,7 @@ private func iosGenerateCommand(
         build: build,
         systemRoot: systemRoot,
         outputBaseDirectory: "/tmp/PrivateHeaderKit",
-        targetQuery: "all",
+        targetQuery: .allAvailable,
         continuationMode: .fresh,
         device: device,
         simulatorHelperPath: nil
@@ -2119,7 +2119,7 @@ private func watchOSGenerateCommand(
         build: build,
         systemRoot: systemRoot,
         outputBaseDirectory: "/tmp/PrivateHeaderKit",
-        targetQuery: "all",
+        targetQuery: .allAvailable,
         continuationMode: .fresh,
         device: nil,
         simulatorHelperPath: nil
@@ -2136,7 +2136,7 @@ private func macOSGenerateCommand(
         build: build,
         systemRoot: systemRoot,
         outputBaseDirectory: "/tmp/PrivateHeaderKit",
-        targetQuery: "all",
+        targetQuery: .allAvailable,
         continuationMode: .fresh,
         device: nil,
         simulatorHelperPath: nil

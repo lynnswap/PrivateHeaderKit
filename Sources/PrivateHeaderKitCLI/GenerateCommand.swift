@@ -42,7 +42,7 @@ struct GenerateCommand: Sendable {
         let build: String?
         let systemRoot: String?
         let outputBaseDirectory: String
-        let targetQuery: String
+        let targetQuery: PrivateHeaderGeneration.TargetQuery
         let continuationMode: PrivateHeaderKitContinuationMode?
         let device: String?
         let simulatorHelperPath: String?
@@ -80,7 +80,7 @@ struct GenerateCommand: Sendable {
                     return try await preparedGeneration.runReporting(
                         to: console,
                         continuation: options.continuation,
-                        targetQuery: options.targetQuery
+                        targetQuery: options.targetQuery.rawValue
                     )
                 } catch let error as PrivateHeaderGeneration.GenerationError {
                     let cancellationRequested = Task.isCancelled
@@ -92,7 +92,7 @@ struct GenerateCommand: Sendable {
                     let runStatus = renderPrivateHeaderKitGenerationError(
                         error,
                         sourceDisplayName: request.source.label.displayName,
-                        targetQuery: options.targetQuery,
+                        targetQuery: options.targetQuery.rawValue,
                         screenClearer: nil,
                         outputLogger: console.error
                     )
@@ -151,10 +151,6 @@ struct GenerateCommand: Sendable {
         )
     }
 
-    static func validateTargetQuery(_ query: String) throws {
-        _ = try PrivateHeaderGeneration.TargetQuery(commaSeparated: query)
-    }
-
     private static func makeRequest(
         for options: Options,
         effectiveSource: EffectiveSource,
@@ -185,10 +181,8 @@ struct GenerateCommand: Sendable {
                 )
             )
         }
-        let targetRequest: PrivateHeaderGeneration.TargetRequest =
-            options.targetQuery == "all" ? .allAvailable : .query(options.targetQuery)
         let generationOptions = PrivateHeaderGeneration.Options(
-            targetRequest: targetRequest,
+            targetQuery: options.targetQuery,
             systemRoot: effectiveSource.systemRoot,
             helperURLs: helperURLs,
             executionMode: executionMode,

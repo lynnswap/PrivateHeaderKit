@@ -55,10 +55,6 @@ extension TargetDiscovery {
             self.groups = groups
         }
 
-        package var resolverCandidates: [TargetCandidate] {
-            groups.map(\.selectionCandidate)
-        }
-
         package var allExecutionTargets: [DiscoveredTarget] {
             groups.flatMap(\.executionTargets)
         }

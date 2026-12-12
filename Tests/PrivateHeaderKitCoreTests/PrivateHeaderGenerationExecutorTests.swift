@@ -23,7 +23,7 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "old", additionalHeaderName: "Old.h"),
       runID: "old-run"
-    ).run(plan: fixture.plan(.query("Old")))
+    ).run(plan: fixture.plan(.init(commaSeparated: "Old")))
 
     try fixture.createFramework("Foo.framework")
     let result = try await fixture.executor(
@@ -31,7 +31,7 @@ struct PrivateHeaderGenerationExecutorTests {
         contents: "generated", primaryHeaderName: primaryFile, additionalHeaderName: "Foo.symbols.tsv"
       ),
       runID: "new-run"
-    ).run(plan: fixture.plan(.query("Foo")))
+    ).run(plan: fixture.plan(.init(commaSeparated: "Foo")))
 
     #expect(result.artifactCounts.objectiveCHeaders == (primaryFile == "Generated.h" ? 1 : 0))
     #expect(result.artifactCounts.swiftInterfaces == (primaryFile == "Generated.swiftinterface" ? 1 : 0))
@@ -56,7 +56,7 @@ struct PrivateHeaderGenerationExecutorTests {
         runner: runner, runID: "run-\(index)"
       )
       let plan = try fixture.plan(
-        index == 0 ? .allAvailable : .query("Foo"), producerVersion: version
+        index == 0 ? .allAvailable : .init(commaSeparated: "Foo"), producerVersion: version
       )
       let prepared = try await executor.prepare(plan)
       #expect(try await executor.availableResumeSummary(for: prepared) == nil)
@@ -84,7 +84,7 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "targeted", additionalHeaderName: "Additional.h"),
       runID: "run-targeted"
-    ).run(plan: fixture.plan(.query("Alpha")))
+    ).run(plan: fixture.plan(.init(commaSeparated: "Alpha")))
     let runner = RecordingRunner(contents: "resumed")
     let executor = fixture.executor(
       runner: runner, runID: "run-resumed"
@@ -122,7 +122,7 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "repaired"),
       runID: "run-repaired"
-    ).run(plan: fixture.plan(.query(repairedTarget)))
+    ).run(plan: fixture.plan(.init(commaSeparated: repairedTarget)))
     let runner = RecordingRunner(contents: "resumed")
     let result = try await fixture.executor(
       runner: runner, runID: "run-resumed"
@@ -234,7 +234,7 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "repaired", result: updatedResult),
       runID: "run-repair"
-    ).run(plan: fixture.plan(.query("Zulu"), producerVersion: "updated"))
+    ).run(plan: fixture.plan(.init(commaSeparated: "Zulu"), producerVersion: "updated"))
     let runner = RecordingRunner(contents: "new-batch", result: updatedResult)
     let executor = fixture.executor(
       runner: runner, runID: "run-new"
@@ -300,14 +300,14 @@ struct PrivateHeaderGenerationExecutorTests {
       runner: runner, runID: "run-unresolved"
     )
     do {
-      _ = try await executor.prepare(fixture.plan(.query("Foo,Missing")))
+      _ = try await executor.prepare(fixture.plan(.init(commaSeparated: "Foo,Missing")))
       Issue.record("expected unresolved selection")
     } catch let error as PrivateHeaderGeneration.GenerationError {
-      guard case .unresolvedTargetQuery(.unresolved(let ambiguities, let failures)) = error else {
+      guard case .unresolvedTargetQuery(let missing, let ambiguities) = error else {
         Issue.record("unexpected error: \(error)")
         return
       }
-      #expect(failures.map(\.query) == ["Missing"])
+      #expect(missing == ["Missing"])
       #expect(ambiguities.map(\.query) == ["Foo"])
       #expect(ambiguities.first?.candidates.map(\.displayName) == ["FooOne", "FooTwo"])
       #expect(error.description.contains("no target matches \"Missing\""))
@@ -340,7 +340,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runID: "run-cache"
     )
     let plan = try fixture.plan(
-      .query("Foo,Bar"),
+      .init(commaSeparated: "Foo,Bar"),
       rawDumpingOptions: .init(useSharedCache: true)
     )
 
@@ -374,7 +374,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runID: "run-no-cache"
     )
 
-    let preparedPlan = try await executor.prepare(try fixture.plan(.query("Foo")))
+    let preparedPlan = try await executor.prepare(try fixture.plan(.init(commaSeparated: "Foo")))
     _ = try await executor.run(preparedPlan)
 
     #expect(await inventoryRunner.invocationCount == 0)
@@ -405,7 +405,7 @@ struct PrivateHeaderGenerationExecutorTests {
     ) {
       _ = try await executor.prepare(
         try fixture.plan(
-          .query("Foo"),
+          .init(commaSeparated: "Foo"),
           rawDumpingOptions: .init(useSharedCache: true),
           producerVersion: "v1.0.0"
         )
@@ -432,7 +432,7 @@ struct PrivateHeaderGenerationExecutorTests {
     )
     let preparedPlan = try await executor.prepare(
       try fixture.plan(
-        .query("Foo"),
+        .init(commaSeparated: "Foo"),
         rawDumpingOptions: .init(useSharedCache: true)
       )
     )
@@ -450,7 +450,7 @@ struct PrivateHeaderGenerationExecutorTests {
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
     let plan = try fixture.plan(
-      .query("Foo"),
+      .init(commaSeparated: "Foo"),
       rawDumpingOptions: .init(useSharedCache: true)
     )
     let firstExecutor = fixture.executor(
@@ -517,7 +517,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runID: "run-unused"
     )
     let plan = try fixture.plan(
-      .query("Foo"),
+      .init(commaSeparated: "Foo"),
       rawDumpingOptions: .init(useSharedCache: true)
     )
 
@@ -544,7 +544,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runID: "run-objc-warning"
     )
 
-    let result = try await executor.run(plan: try fixture.plan(.query("Foo")))
+    let result = try await executor.run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
 
     #expect(result.targetCounts.completed == 1)
     #expect(result.warnings.count == 3)
@@ -587,7 +587,7 @@ struct PrivateHeaderGenerationExecutorTests {
     )
 
     await #expect(throws: PrivateHeaderGeneration.GenerationError.self) {
-      _ = try await executor.run(plan: try fixture.plan(.query("Foo")))
+      _ = try await executor.run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
     }
 
     #expect(!FileManager.default.fileExists(atPath: fixture.liveHeaderURL(framework: "Foo").path))
@@ -626,7 +626,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runID: "run-objc-budget"
     ).run(
       plan: try fixture.plan(
-        .query("Foo,Bar")
+        .init(commaSeparated: "Foo,Bar")
       ),
       progressReporter: { progress.record($0) }
     )
@@ -670,7 +670,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runID: "run-visible"
     ).run(
       plan: try fixture.plan(
-        .query("Foo,Bar")
+        .init(commaSeparated: "Foo,Bar")
       ),
       progressReporter: { event in
         if case .targetFinished(_, _, "Foo", .completed, _) = event {
@@ -695,7 +695,7 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "generated"),
       runID: "run-001"
-    ).run(plan: try fixture.plan(.query("Foo")))
+    ).run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
 
     #expect(!FileManager.default.fileExists(atPath: crashed.path))
   }
@@ -734,7 +734,7 @@ struct PrivateHeaderGenerationExecutorTests {
     let result = try await fixture.executor(
       runner: runner,
       runID: "run-shell-child"
-    ).run(plan: try fixture.plan(.query("Shell")))
+    ).run(plan: try fixture.plan(.init(commaSeparated: "Shell")))
 
     #expect(await runner.invocationCount == 1)
     #expect(result.targetCounts.completed == 1)
@@ -750,7 +750,7 @@ struct PrivateHeaderGenerationExecutorTests {
     let runner = RecordingRunner(contents: "first")
 
     let result = try await fixture.executor(runner: runner, runID: "run-001")
-      .run(plan: try fixture.plan(.query("Foo")))
+      .run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
 
     #expect(await runner.invocationCount == 1)
     #expect(result.targetCounts.completed == 1)
@@ -780,7 +780,7 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "first", additionalHeaderName: "Removed.h"),
       runID: "run-first"
-    ).run(plan: try fixture.plan(.query("Foo")))
+    ).run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
     let headers = fixture.liveHeaderURL().deletingLastPathComponent()
     let nestedHeader = fixture.liveURL.appendingPathComponent(
       "Frameworks/Foo/XPCServices/Service.xpc/Headers/Generated.h"
@@ -796,7 +796,7 @@ struct PrivateHeaderGenerationExecutorTests {
       )
     )
     _ = try await fixture.executor(runner: RecordingRunner(contents: "second"), runID: "run-second")
-      .run(plan: try fixture.plan(.query("Foo")))
+      .run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
 
     #expect(try FileManager.default.contentsOfDirectory(atPath: headers.path) == ["Generated.h"])
     #expect(try fixture.readLiveHeader() == "second")
@@ -995,7 +995,7 @@ struct PrivateHeaderGenerationExecutorTests {
     do {
       _ = try await executor.run(
         plan: try fixture.plan(
-          .query("Alpha,Beta,Zeta")
+          .init(commaSeparated: "Alpha,Beta,Zeta")
         ),
         progressReporter: { progress.record($0) }
       )
@@ -1116,7 +1116,7 @@ struct PrivateHeaderGenerationExecutorTests {
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
     _ = try await fixture.executor(runner: RecordingRunner(contents: "old"), runID: "run-001")
-      .run(plan: try fixture.plan(.query("Foo")))
+      .run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
     let partialRunner = RecordingRunner(
       contents: "unpublished",
       result: .init(terminationStatus: 7, failureSummary: "raw dump failed")
@@ -1124,7 +1124,7 @@ struct PrivateHeaderGenerationExecutorTests {
 
     do {
       _ = try await fixture.executor(runner: partialRunner, runID: "run-002")
-        .run(plan: try fixture.plan(.query("Foo"), continuation: .restart))
+        .run(plan: try fixture.plan(.init(commaSeparated: "Foo"), continuation: .restart))
       Issue.record("partial run unexpectedly returned success")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
       #expect(failure.runID == .init(rawValue: "run-002"))
@@ -1173,7 +1173,7 @@ struct PrivateHeaderGenerationExecutorTests {
       )
 
       do {
-        _ = try await executor.run(plan: try fixture.plan(.query("Foo")))
+        _ = try await executor.run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
         Issue.record("raw helper failure unexpectedly returned success")
       } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
         #expect(failure.status == testCase.runStatus)
@@ -1197,7 +1197,7 @@ struct PrivateHeaderGenerationExecutorTests {
 
     do {
       _ = try await fixture.executor(runner: runner, runID: "run-failed")
-        .run(plan: try fixture.plan(.query("Foo")))
+        .run(plan: try fixture.plan(.init(commaSeparated: "Foo")))
       Issue.record("failed run unexpectedly returned success")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
       #expect(failure.status == .failed)
@@ -1226,7 +1226,7 @@ struct PrivateHeaderGenerationExecutorTests {
     do {
       _ = try await fixture.executor(runner: runner, runID: "run-producer-mismatch").run(
         plan: try fixture.plan(
-          .query("Foo,Bar"),
+          .init(commaSeparated: "Foo,Bar"),
           producerVersion: "v1.0.0"
         )
       )
@@ -1257,7 +1257,7 @@ struct PrivateHeaderGenerationExecutorTests {
     do {
       _ = try await fixture.executor(runner: runner, runID: "run-helper-contract-failure").run(
         plan: try fixture.plan(
-          .query("Foo,Bar")
+          .init(commaSeparated: "Foo,Bar")
         )
       )
       Issue.record("raw helper contract failure unexpectedly completed")
@@ -1279,7 +1279,7 @@ struct PrivateHeaderGenerationExecutorTests {
     let runner = RecordingRunner(contents: "generated", cancelsForFramework: "Bar.framework")
     let progress = ExecutorProgressRecorder()
     let plan = try fixture.plan(
-      .query("Foo,Bar"))
+      .init(commaSeparated: "Foo,Bar"))
 
     do {
       _ = try await fixture.executor(runner: runner, runID: "run-cancelled").run(
@@ -1324,7 +1324,7 @@ struct PrivateHeaderGenerationExecutorTests {
       contents: "unpublished",
       afterRun: { withUnsafeCurrentTask { $0?.cancel() } }
     )
-    let plan = try fixture.plan(.query("Foo"))
+    let plan = try fixture.plan(.init(commaSeparated: "Foo"))
 
     let capturedInterruption = await captureInterruption {
       try await fixture.executor(runner: runner, runID: "run-after-raw-cancel").run(plan: plan)
@@ -1599,7 +1599,7 @@ private struct ExecutorFixture {
   }
 
   func plan(
-    _ targetRequest: PrivateHeaderGeneration.TargetRequest,
+    _ targetQuery: PrivateHeaderGeneration.TargetQuery,
     continuation: PrivateHeaderGeneration.Continuation = .automatic,
     outputBase: URL? = nil,
     rawDumpingOptions: PrivateHeaderGeneration.RawDumping.Options = .init(),
@@ -1609,7 +1609,7 @@ private struct ExecutorFixture {
       source: source,
       output: .init(baseDirectory: outputBase ?? self.outputBase),
       options: .init(
-        targetRequest: targetRequest,
+        targetQuery: targetQuery,
         systemRoot: systemRoot,
         helperURLs: helperURLs,
         executionMode: .host,
