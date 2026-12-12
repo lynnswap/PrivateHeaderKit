@@ -263,7 +263,7 @@ struct PrivateHeaderKitSSHGenerationTests {
       DeviceSourceSnapshot.self, from: fixture.snapshotData
     ).source()
     #expect(source.artifactPlatformDirectoryName == "iPhoneOS")
-    #expect(errors.text.contains(source.label.displayName))
+    #expect(errors.text.contains(source.displayName))
     #expect(errors.text.contains("libobjc.A.dylib (failed)"))
     #expect(FileManager.default.fileExists(
       atPath: PrivateHeaderGeneration.Output(baseDirectory: fixture.output)

@@ -85,33 +85,19 @@ extension PrivateHeaderGeneration {
       )
     }
 
-    package static func versionAndBuildDisplayName(
-      version: String,
-      build: String?,
-      releaseChannel: ReleaseChannel
-    ) -> String {
-      let normalizedVersion = version.precomposedStringWithCanonicalMapping
-      let normalizedBuild =
-        build
-        .map(\.precomposedStringWithCanonicalMapping)
-        .flatMap { $0.isEmpty ? nil : $0 }
-      var name = normalizedVersion
+    package var versionAndBuildDisplayName: String {
+      var name = version
       if releaseChannel == .beta {
         name += " beta"
       }
-      if let normalizedBuild {
-        name += " (\(normalizedBuild))"
+      if let build {
+        name += " (\(build))"
       }
       return name
     }
 
-    package var label: Label {
-      Label(
-        platform: platform,
-        version: version,
-        build: build,
-        releaseChannel: releaseChannel
-      )
+    package var displayName: String {
+      "\(platform.rawValue) \(versionAndBuildDisplayName)"
     }
 
     package var storageIdentifier: String {
@@ -128,7 +114,7 @@ extension PrivateHeaderGeneration {
 
     package var artifactPlatformDirectoryName: String {
       if imageVariant != .local { return "iPhoneOS" }
-      return platform.directoryName
+      return platform.rawValue
     }
 
     package var artifactDirectoryName: String {
@@ -307,32 +293,8 @@ extension PrivateHeaderGeneration {
 
     package enum Platform: String, Codable, CaseIterable, Hashable, Sendable {
       case iOS = "iOS"
-      case macOS = "macOS"
       case watchOS = "watchOS"
-
-      package var displayName: String { rawValue }
-
-      package var directoryName: String { rawValue }
-    }
-
-    package struct Label: CustomStringConvertible, Hashable, Sendable {
-      package let displayName: String
-
-      fileprivate init(
-        platform: Platform,
-        version: String,
-        build: String?,
-        releaseChannel: ReleaseChannel
-      ) {
-        displayName = "\(platform.displayName) "
-          + Source.versionAndBuildDisplayName(
-            version: version,
-            build: build,
-            releaseChannel: releaseChannel
-          )
-      }
-
-      package var description: String { displayName }
+      case macOS = "macOS"
     }
   }
 

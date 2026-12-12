@@ -3,41 +3,27 @@ import PrivateHeaderKitCore
 import PrivateHeaderKitHelperProtocol
 import PrivateHeaderKitTooling
 
-/// Generates headers from a macOS system root or a Simulator runtime.
-struct GenerateCommand: Sendable {
-    enum Platform: String, CaseIterable, Sendable {
-        case iOS = "iOS"
-        case watchOS = "watchOS"
-        case macOS = "macOS"
-
-        var corePlatform: PrivateHeaderGeneration.Source.Platform {
-            switch self {
-            case .iOS: .iOS
-            case .watchOS: .watchOS
-            case .macOS: .macOS
-            }
-        }
-
-        var simulatorPlatform: SimulatorPlatform? {
-            switch self {
-            case .iOS: .iOS
-            case .watchOS: .watchOS
-            case .macOS: nil
-            }
-        }
-
-        init(simulatorPlatform: SimulatorPlatform) {
-            switch simulatorPlatform {
-            case .iOS:
-                self = .iOS
-            case .watchOS:
-                self = .watchOS
-            }
+extension PrivateHeaderGeneration.Source.Platform {
+    var simulatorPlatform: SimulatorPlatform? {
+        switch self {
+        case .iOS: .iOS
+        case .watchOS: .watchOS
+        case .macOS: nil
         }
     }
 
+    init(simulatorPlatform: SimulatorPlatform) {
+        switch simulatorPlatform {
+        case .iOS: self = .iOS
+        case .watchOS: self = .watchOS
+        }
+    }
+}
+
+/// Generates headers from a macOS system root or a Simulator runtime.
+struct GenerateCommand: Sendable {
     struct Options: Equatable, Sendable {
-        let platform: Platform
+        let platform: PrivateHeaderGeneration.Source.Platform
         let version: String
         let build: String?
         let systemRoot: String?
@@ -91,7 +77,7 @@ struct GenerateCommand: Sendable {
                     }
                     let runStatus = renderPrivateHeaderKitGenerationError(
                         error,
-                        sourceDisplayName: request.source.label.displayName,
+                        sourceDisplayName: request.source.displayName,
                         targetQuery: options.targetQuery.rawValue,
                         screenClearer: nil,
                         outputLogger: console.error
@@ -169,14 +155,14 @@ struct GenerateCommand: Sendable {
                 throw PrivateHeaderKitCLIError.missingSimulatorResolution
             }
             executionMode = .simulator(
-                deviceUDID: simulatorResolution.deviceUDID,
+                deviceUDID: simulatorResolution.resolvedDevice.device.udid,
                 sourceRuntimeRoot: effectiveSource.systemRoot.path,
                 runtime: .init(
-                    version: simulatorResolution.runtimeVersion,
-                    build: simulatorResolution.runtimeBuild,
-                    identifier: simulatorResolution.runtimeIdentifier,
+                    version: simulatorResolution.runtime.version,
+                    build: simulatorResolution.runtime.build,
+                    identifier: simulatorResolution.runtime.identifier,
                     runtimeRoot: canonicalDirectoryURL(
-                        path: simulatorResolution.resolvedRuntimeRoot
+                        path: simulatorResolution.runtime.runtimeRoot
                     ).path
                 )
             )
@@ -215,10 +201,10 @@ struct GenerateCommand: Sendable {
                     throw PrivateHeaderKitCLIError.missingSimulatorResolution
                 }
                 let identifiesSelectedRuntime = systemRootURL == canonicalDirectoryURL(
-                    path: simulatorResolution.resolvedRuntimeRoot
+                    path: simulatorResolution.runtime.runtimeRoot
                 )
                 build = options.build
-                    ?? (identifiesSelectedRuntime ? simulatorResolution.runtimeBuild : nil)
+                    ?? (identifiesSelectedRuntime ? simulatorResolution.runtime.build : nil)
                 if identifiesSelectedRuntime {
                     metadataIsSeed = simulatorResolution.metadataIsSeed
                 } else {
@@ -242,8 +228,8 @@ struct GenerateCommand: Sendable {
         }
         return try validatedEffectiveSource(
             options: options,
-            build: options.build ?? simulatorResolution.runtimeBuild,
-            systemRoot: canonicalDirectoryURL(path: simulatorResolution.resolvedRuntimeRoot),
+            build: options.build ?? simulatorResolution.runtime.build,
+            systemRoot: canonicalDirectoryURL(path: simulatorResolution.runtime.runtimeRoot),
             metadataIsSeed: simulatorResolution.metadataIsSeed,
             useSharedCache: true
         )
@@ -258,7 +244,7 @@ struct GenerateCommand: Sendable {
     ) throws -> EffectiveSource {
         EffectiveSource(
             source: try PrivateHeaderGeneration.Source(
-                platform: options.platform.corePlatform,
+                platform: options.platform,
                 version: options.version,
                 build: build,
                 metadataIsSeed: metadataIsSeed

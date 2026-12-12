@@ -451,17 +451,16 @@ func renderPrivateHeaderKitSimulatorPreparation(
 
 func renderPrivateHeaderKitSimulatorReady(
     _ resolution: SimulatorResolution,
-    command options: GenerateCommand.Options,
     outputLogger: PrivateHeaderKitOutputLogger
 ) {
     let description: String
-    switch resolution.deviceOwnership {
+    switch resolution.resolvedDevice.ownership {
     case .borrowed:
-        description = "\(resolution.deviceName) (UDID: \(resolution.deviceUDID))"
+        description = "\(resolution.resolvedDevice.device.name) (UDID: \(resolution.resolvedDevice.device.udid))"
     case .runOwned:
         description =
-            "temporary \(options.platform.rawValue) \(resolution.runtimeVersion) device "
-            + "(UDID: \(resolution.deviceUDID))"
+            "temporary \(resolution.runtime.platform.rawValue) \(resolution.runtime.version) device "
+            + "(UDID: \(resolution.resolvedDevice.device.udid))"
     }
     outputLogger("Simulator ready: \(description)")
 }

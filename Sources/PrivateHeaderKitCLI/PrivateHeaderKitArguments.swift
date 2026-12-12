@@ -8,14 +8,14 @@ enum PrivateHeaderKitContinuationMode: String, EnumerableFlag, Equatable, Sendab
     case fresh
 }
 
-extension GenerateCommand.Platform: ExpressibleByArgument {}
+extension PrivateHeaderGeneration.Source.Platform: ArgumentParser.ExpressibleByArgument {}
 
 struct PrivateHeaderKitGenerationArguments: ParsableArguments {
     @Flag(name: .customLong("tool-version"), help: "Print the PrivateHeaderKit build version and exit. --version selects the source OS version.")
     var showsToolVersion = false
 
     @Option(help: "Source platform: iOS, watchOS, or macOS.")
-    var platform: GenerateCommand.Platform?
+    var platform: PrivateHeaderGeneration.Source.Platform?
 
     @Option(name: .customLong("version"), help: "Source OS version.")
     var sourceVersion: String?
@@ -160,7 +160,7 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
             throw ValidationError("Argument '--sim-helper <sim-helper>' must not be empty")
         }
         try PrivateHeaderGeneration.Source.validateIdentity(
-            platform: platform.corePlatform,
+            platform: platform,
             version: sourceVersion,
             build: build
         )

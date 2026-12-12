@@ -109,7 +109,7 @@ struct PreparedGeneration: Sendable {
             clearScreen?()
             renderPrivateHeaderKitRunSummary(
                 result,
-                sourceDisplayName: request.source.label.displayName,
+                sourceDisplayName: request.source.displayName,
                 targetQuery: targetQuery,
                 title: "Generation completed",
                 outputLogger: console.output
@@ -124,7 +124,7 @@ struct PreparedGeneration: Sendable {
             }
             let runStatus = renderPrivateHeaderKitGenerationError(
                 error,
-                sourceDisplayName: request.source.label.displayName,
+                sourceDisplayName: request.source.displayName,
                 targetQuery: targetQuery,
                 screenClearer: clearScreen,
                 outputLogger: console.error
