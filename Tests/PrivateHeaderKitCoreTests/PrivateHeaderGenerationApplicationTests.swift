@@ -41,8 +41,8 @@ struct PrivateHeaderGenerationApplicationTests {
     let executor = fixture.executor(contents: "// application fixture\n", status: 0)
     let plan = fixture.plan(application: application, includesBinary: true)
     let result = try await executor.run(try await executor.prepare(plan))
-    #expect(result.summary.status == .completed)
-    #expect(result.summary.targetCounts.completed == 1)
+    #expect(result.status == .completed)
+    #expect(result.targetCounts.completed == 1)
     let artifactRoot = "Applications/" + fixture.identity.storageIdentifier + "/Headers"
     #expect(try String(contentsOf: plan.artifactDirectory.appendingPathComponent(artifactRoot + "/Generated.h"), encoding: .utf8) == "// application fixture\n")
     #expect(try Data(contentsOf: plan.artifactDirectory.appendingPathComponent(artifactRoot + "/Analysis/Executable.macho")) == Data("analysis fixture".utf8))
@@ -59,8 +59,8 @@ struct PrivateHeaderGenerationApplicationTests {
       _ = try await failed.run(try await failed.prepare(plan))
       Issue.record("partial application generation unexpectedly succeeded")
     } catch PrivateHeaderGeneration.GenerationError.runFailed(let failure) {
-      #expect(failure.summary.status == .partial)
-      #expect(failure.summary.targetCounts.partial == 1)
+      #expect(failure.status == .partial)
+      #expect(failure.targetCounts.partial == 1)
     }
     let path = "Applications/" + fixture.identity.storageIdentifier + "/Headers/Generated.h"
     #expect(try String(contentsOf: plan.artifactDirectory.appendingPathComponent(path), encoding: .utf8) == "// successful fixture\n")

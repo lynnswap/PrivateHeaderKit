@@ -426,34 +426,6 @@ extension PrivateHeaderGeneration {
     }
   }
 
-  package struct RunFailure: Equatable, Sendable {
-    package let summary: RunSummary
-    package let failedTargetIDs: [String]
-
-    package init(summary: RunSummary, failedTargetIDs: [String]) {
-      self.summary = summary
-      self.failedTargetIDs = failedTargetIDs
-    }
-  }
-
-  package struct RunInterruption: Equatable, Sendable {
-    package let summary: RunSummary
-
-    package init(summary: RunSummary) {
-      self.summary = summary
-    }
-  }
-
-  package struct RunInfrastructureFailure: Equatable, Sendable {
-    package let summary: RunSummary
-    package let message: String
-
-    package init(summary: RunSummary, message: String) {
-      self.summary = summary
-      self.message = message
-    }
-  }
-
   package enum TargetRequest: Hashable, Sendable {
     case allAvailable
     case query(String)
@@ -549,46 +521,6 @@ extension PrivateHeaderGeneration {
     }
   }
 
-  package struct Result: Hashable, Sendable {
-    package let plan: Plan
-    package let artifactDirectory: URL
-    package let runID: RunID
-    package let stateDatabaseURL: URL
-    package let targetCounts: TargetCounts
-    package let artifactCounts: ArtifactCounts
-    package let warnings: [GenerationWarning]
-
-    package init(
-      plan: Plan,
-      artifactDirectory: URL,
-      runID: RunID,
-      stateDatabaseURL: URL,
-      targetCounts: TargetCounts,
-      artifactCounts: ArtifactCounts,
-      warnings: [GenerationWarning] = []
-    ) {
-      self.plan = plan
-      self.artifactDirectory = artifactDirectory
-      self.runID = runID
-      self.stateDatabaseURL = stateDatabaseURL
-      self.targetCounts = targetCounts
-      self.artifactCounts = artifactCounts
-      self.warnings = warnings
-    }
-
-    package var summary: RunSummary {
-      RunSummary(
-        runID: runID,
-        status: .completed,
-        targetCounts: targetCounts,
-        artifactCounts: artifactCounts,
-        artifactDirectory: artifactDirectory,
-        stateDatabaseURL: stateDatabaseURL,
-        warnings: warnings
-      )
-    }
-  }
-
   package enum GenerationError: Error, Equatable, CustomStringConvertible, Sendable {
     case missingExecutionConfiguration(String)
     case producerVersionMismatch(expected: String, actual: String)
@@ -598,9 +530,9 @@ extension PrivateHeaderGeneration {
     case unresolvedTargetQuery(TargetResolution)
     case incompatibleResume(String)
     case resumeRequired(ResumeSummary)
-    case runFailed(RunFailure)
-    case runInterrupted(RunInterruption)
-    case infrastructureFailed(RunInfrastructureFailure)
+    case runFailed(RunSummary)
+    case runInterrupted(RunSummary)
+    case infrastructureFailed(RunSummary, message: String)
 
     package var description: String {
       switch self {
@@ -620,12 +552,12 @@ extension PrivateHeaderGeneration {
         "existing generation state is incompatible: \(reason)"
       case .resumeRequired(let summary):
         "existing generation state is unfinished; explicit resume is required for \(summary.latestRunID.rawValue)"
-      case .runFailed(let failure):
-        "private header generation run \(failure.summary.runID.rawValue) failed for \(failure.failedTargetIDs.count) targets"
-      case .runInterrupted(let interruption):
-        "private header generation run \(interruption.summary.runID.rawValue) was interrupted"
-      case .infrastructureFailed(let failure):
-        "private header generation run \(failure.summary.runID.rawValue) stopped after an infrastructure failure: \(failure.message)"
+      case .runFailed(let summary):
+        "private header generation run \(summary.runID.rawValue) failed for \(summary.targetFailures.count) targets"
+      case .runInterrupted(let summary):
+        "private header generation run \(summary.runID.rawValue) was interrupted"
+      case .infrastructureFailed(let summary, let message):
+        "private header generation run \(summary.runID.rawValue) stopped after an infrastructure failure: \(message)"
       }
     }
   }

@@ -304,11 +304,11 @@ struct PrivateHeaderKitSimulatorRecoveryTests {
             do {
                 _ = try await operation.value
                 Issue.record("a failed simulator boot unexpectedly completed generation")
-            } catch let PrivateHeaderGeneration.GenerationError.infrastructureFailed(failure) {
-                #expect(failure.summary.status == .failed)
-                #expect(failure.summary.targetCounts.pending == 1)
-                #expect(failure.summary.targetCounts.completed == 0)
-                #expect(failure.message.contains("boot failed"))
+            } catch let PrivateHeaderGeneration.GenerationError.infrastructureFailed(failure, message) {
+                #expect(failure.status == .failed)
+                #expect(failure.targetCounts.pending == 1)
+                #expect(failure.targetCounts.completed == 0)
+                #expect(message.contains("boot failed"))
             }
             #expect(await runner.streamingCommandSnapshot().count == 1)
         } else {
