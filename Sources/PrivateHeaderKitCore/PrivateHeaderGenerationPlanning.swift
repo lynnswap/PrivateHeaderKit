@@ -42,7 +42,7 @@ extension PrivateHeaderGeneration.GenerationExecutor {
           expected: deviceSource.cacheUUID, actual: sharedCacheCohort.cacheUUID
         )
       }
-      catalog = try deviceSource.catalog()
+      catalog = try deviceSource.validatedCatalog()
     } else {
       catalog = try TargetDiscovery.discover(
         in: systemRoot,

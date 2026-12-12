@@ -20,9 +20,6 @@ extension PrivateHeaderKitSSHSession {
       helper + " " + PrivateHeaderKitHelperCommand.runningApplication.rawValue + " " + selector
     )
     try requireProducer(applicationReport.producerVersion)
-    guard let systemVersion = applicationReport.systemVersion else {
-      throw ToolingError.message("running application report did not identify the source OS")
-    }
     let application = applicationReport.application
     switch selection {
     case .bundleIdentifier(let identifier):
@@ -77,15 +74,15 @@ extension PrivateHeaderKitSSHSession {
       try await receiveFile(binaryPath, at: destinationURL)
       localBinary = destinationURL
     }
-    return (.init(identity: identity, recoveredBinaryPath: binaryPath, localBinaryURL: localBinary), systemVersion)
+    return (.init(identity: identity, recoveredBinaryPath: binaryPath, localBinaryURL: localBinary), applicationReport.systemVersion)
   }
 
-  private func captureReport<Report: Decodable>(_ script: String) async throws -> Report {
-    let text = try await processRunner.runCapture(command(script), env: nil, cwd: nil)
-    return try JSONDecoder().decode(Report.self, from: Data(text.utf8))
+  func captureReport<Report: Decodable>(_ script: String) async throws -> Report {
+    let data = try await processRunner.runCaptureData(command(script), env: nil, cwd: nil)
+    return try JSONDecoder().decode(Report.self, from: data)
   }
 
-  private func requireProducer(_ version: String) throws {
+  func requireProducer(_ version: String) throws {
     guard version == PrivateHeaderKitBuildInfo.version else {
       throw PrivateHeaderGeneration.GenerationError.producerVersionMismatch(expected: PrivateHeaderKitBuildInfo.version, actual: version)
     }

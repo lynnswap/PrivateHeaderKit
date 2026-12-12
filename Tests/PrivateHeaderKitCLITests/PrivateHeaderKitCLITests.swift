@@ -2437,11 +2437,11 @@ private func writeRawDumpProcessHandshake(
 }
 
 private struct BufferedRawDumpProbeRunner: CommandRunning {
-    func runCapture(
+    func runCaptureData(
         _ command: [String],
         env: [String: String]?,
         cwd: URL?
-    ) async throws -> String {
+    ) async throws -> Data {
         throw ToolingError.message("unexpected runCapture command: \(command)")
     }
 
@@ -2863,12 +2863,12 @@ private struct CaptureOnlyCommandRunner: CommandRunning {
         self.capture = capture
     }
 
-    func runCapture(
+    func runCaptureData(
         _ command: [String],
         env: [String: String]?,
         cwd: URL?
-    ) async throws -> String {
-        try await capture(command, env, cwd)
+    ) async throws -> Data {
+        Data(try await capture(command, env, cwd).utf8)
     }
 
     func runCaptureChunks(

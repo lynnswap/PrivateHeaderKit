@@ -213,7 +213,7 @@ public protocol CommandRunning: Sendable {
     /// Runs a command that reads its standard input from `inputFile`.
     func runWithInputFile(_ command: [String], inputFile: URL, env: [String: String]?, cwd: URL?) async throws
     /// Returns everything the command wrote to standard output.
-    func runCapture(_ command: [String], env: [String: String]?, cwd: URL?) async throws -> String
+    func runCaptureData(_ command: [String], env: [String: String]?, cwd: URL?) async throws -> Data
     /// Passes the command's standard output to `consumeStandardOutput` as it arrives.
     func runCaptureChunks(
         _ command: [String],
@@ -233,6 +233,13 @@ public protocol CommandRunning: Sendable {
 }
 
 public extension CommandRunning {
+    /// Decodes a command's standard output as UTF-8 text.
+    func runCapture(
+        _ command: [String], env: [String: String]? = nil, cwd: URL? = nil
+    ) async throws -> String {
+        String(decoding: try await runCaptureData(command, env: env, cwd: cwd), as: UTF8.self)
+    }
+
     func runInteractive(_ command: [String], env: [String: String]? = nil, cwd: URL? = nil) async throws {
         throw ToolingError.unsupported("this command runner does not support interactive standard IO")
     }
@@ -314,11 +321,11 @@ public struct ProcessRunner: CommandRunning, Sendable {
         )
     }
 
-    public func runCapture(
+    public func runCaptureData(
         _ command: [String],
         env: [String: String]? = nil,
         cwd: URL? = nil
-    ) async throws -> String {
+    ) async throws -> Data {
         let result = try await launch(command, env: env, cwd: cwd) { configuration in
             try await Subprocess.run(
                 configuration,
@@ -335,7 +342,7 @@ public struct ProcessRunner: CommandRunning, Sendable {
             result.terminationStatus, command: command,
             standardError: String(decoding: result.standardError, as: UTF8.self)
         )
-        return String(decoding: result.standardOutput, as: UTF8.self)
+        return Data(result.standardOutput)
     }
 
     public func runCaptureChunks(
@@ -619,11 +626,11 @@ public struct ProcessRunner: CommandRunning, Sendable {
         )
     }
 #else
-    public func runCapture(
+    public func runCaptureData(
         _ command: [String],
         env: [String: String]?,
         cwd: URL?
-    ) async throws -> String {
+    ) async throws -> Data {
         throw ToolingError.unsupported("process execution is not available on this platform")
     }
 

@@ -38,11 +38,11 @@ package struct PrivateHeaderKitRunningApplicationReport: Codable, Equatable, Sen
     package let schemaVersion: Int
     package let producerVersion: String
     package let application: PrivateHeaderKitRunningApplication
-    package let systemVersion: PrivateHeaderKitOperatingSystemVersion?
+    package let systemVersion: PrivateHeaderKitOperatingSystemVersion
 
     package init(
         application: PrivateHeaderKitRunningApplication,
-        systemVersion: PrivateHeaderKitOperatingSystemVersion? = nil,
+        systemVersion: PrivateHeaderKitOperatingSystemVersion,
         producerVersion: String = PrivateHeaderKitBuildInfo.version
     ) {
         schemaVersion = Self.currentSchemaVersion
@@ -59,7 +59,7 @@ package struct PrivateHeaderKitRunningApplicationReport: Codable, Equatable, Sen
         }
         producerVersion = try container.decode(String.self, forKey: .producerVersion)
         application = try container.decode(PrivateHeaderKitRunningApplication.self, forKey: .application)
-        systemVersion = try container.decodeIfPresent(PrivateHeaderKitOperatingSystemVersion.self, forKey: .systemVersion)
+        systemVersion = try container.decode(PrivateHeaderKitOperatingSystemVersion.self, forKey: .systemVersion)
     }
 
     private enum CodingKeys: String, CodingKey {

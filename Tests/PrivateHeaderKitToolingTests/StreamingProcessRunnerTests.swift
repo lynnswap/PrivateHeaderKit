@@ -286,6 +286,11 @@ private enum InjectedConsumerError: Error {
 
 @Suite
 struct StreamingProcessRunnerTests {
+    @Test func capturePreservesBytesOutsideUTF8() async throws {
+        let output = try await ProcessRunner().runCaptureData(["/usr/bin/printf", "\\377\\000"])
+        #expect(output == Data([0xff, 0]))
+    }
+
     @Test func bufferedRunCombinesStandardOutputAndStandardError() async throws {
         let result = try await ProcessRunner().runBuffered(
             shellCommand(

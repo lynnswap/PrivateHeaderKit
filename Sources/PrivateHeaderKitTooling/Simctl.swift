@@ -113,8 +113,7 @@ public enum Simctl {
     }
 
     package static func listRuntimes(runner: CommandRunning) async throws -> [RuntimeInfo] {
-        let output = try await runner.runCapture(["xcrun", "simctl", "list", "runtimes", "-j"], env: nil, cwd: nil)
-        let data = Data(output.utf8)
+        let data = try await runner.runCaptureData(["xcrun", "simctl", "list", "runtimes", "-j"], env: nil, cwd: nil)
         let decoded = try JSONDecoder().decode(RuntimeList.self, from: data)
 
         var results: [RuntimeInfo] = []
@@ -207,8 +206,8 @@ public enum Simctl {
     }
 
     public static func listDevices(runtimeId: String, runner: CommandRunning) async throws -> [DeviceInfo] {
-        let output = try await runner.runCapture(["xcrun", "simctl", "list", "devices", "-j"], env: nil, cwd: nil)
-        return try decodeDevices(output, runtimeId: runtimeId)
+        let data = try await runner.runCaptureData(["xcrun", "simctl", "list", "devices", "-j"], env: nil, cwd: nil)
+        return try decodeDevices(data, runtimeId: runtimeId)
     }
 
     package static func availableDevice(
@@ -216,16 +215,15 @@ public enum Simctl {
         udid: String,
         runner: CommandRunning
     ) async throws -> DeviceInfo? {
-        let output = try await runner.runCapture(
+        let data = try await runner.runCaptureData(
             ["xcrun", "simctl", "list", "devices", "available", "-j"],
             env: nil,
             cwd: nil
         )
-        return try decodeDevices(output, runtimeId: runtimeId).first { $0.udid == udid }
+        return try decodeDevices(data, runtimeId: runtimeId).first { $0.udid == udid }
     }
 
-    private static func decodeDevices(_ output: String, runtimeId: String) throws -> [DeviceInfo] {
-        let data = Data(output.utf8)
+    private static func decodeDevices(_ data: Data, runtimeId: String) throws -> [DeviceInfo] {
         let decoded = try JSONDecoder().decode(DevicesList.self, from: data)
         let devices = decoded.devices?[runtimeId] ?? []
         return devices.map {
@@ -440,8 +438,7 @@ public enum Simctl {
             return runtime.supportedDeviceTypes
         }
 
-        let output = try await runner.runCapture(["xcrun", "simctl", "list", "devicetypes", "-j"], env: nil, cwd: nil)
-        let data = Data(output.utf8)
+        let data = try await runner.runCaptureData(["xcrun", "simctl", "list", "devicetypes", "-j"], env: nil, cwd: nil)
         let decoded = try JSONDecoder().decode(DeviceTypesList.self, from: data)
         let deviceTypes = decoded.devicetypes ?? []
         return compatibleDeviceTypes(from: deviceTypes, runtime: runtime) ?? deviceTypes
