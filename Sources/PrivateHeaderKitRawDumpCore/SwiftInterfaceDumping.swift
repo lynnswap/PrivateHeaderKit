@@ -1,164 +1,44 @@
 import Foundation
-import MachOKit
 import MachOSwiftSection
 import SwiftDeclaration
 import SwiftDeclarationRendering
 import SwiftInterface
-
-protocol SwiftInterfaceBuilding {
-    func prepare() async throws
-    func printRoot() async throws -> String
-}
-
-protocol SwiftInterfaceBuildingFactory {
-    func makeBuilder(machO: MachOFile) throws -> SwiftInterfaceBuilding
-    func makeBuilder(machO: MachOImage) throws -> SwiftInterfaceBuilding
-}
-
-struct DefaultSwiftInterfaceBuilderFactory: SwiftInterfaceBuildingFactory {
-    let configuration: SwiftInterfaceBuilderConfiguration
-    let eventHandlers: [SwiftIndexEvents.Handler]
-
-    init(
-        configuration: SwiftInterfaceBuilderConfiguration = .init(),
-        eventHandlers: [SwiftIndexEvents.Handler] = []
-    ) {
-        self.configuration = configuration
-        self.eventHandlers = eventHandlers
-    }
-
-    func makeBuilder(machO: MachOFile) throws -> SwiftInterfaceBuilding {
-        try SwiftInterfaceBuilderAdapter(
-            machO: machO,
-            configuration: configuration,
-            eventHandlers: eventHandlers
-        )
-    }
-
-    func makeBuilder(machO: MachOImage) throws -> SwiftInterfaceBuilding {
-        try SwiftInterfaceBuilderAdapter(
-            machO: machO,
-            configuration: configuration,
-            eventHandlers: eventHandlers
-        )
-    }
-}
-
-struct SwiftInterfaceBuilderAdapter<MachO: FieldLayoutRenderable>: SwiftInterfaceBuilding {
-    private let builder: SwiftInterfaceBuilder<MachO>
-
-    init(
-        machO: MachO,
-        configuration: SwiftInterfaceBuilderConfiguration = .init(),
-        eventHandlers: [SwiftIndexEvents.Handler] = []
-    ) throws {
-        self.builder = try SwiftInterfaceBuilder(configuration: configuration, eventHandlers: eventHandlers, in: machO)
-    }
-
-    func prepare() async throws {
-        try await builder.prepare()
-    }
-
-    func printRoot() async throws -> String {
-        try await builder.printRoot().string
-    }
-}
 
 func dumpSwift(
     machO: RawMachO,
     imagePath: String,
     outputDir: URL,
     options: DumpOptions,
-    interfaceBuilderFactory: SwiftInterfaceBuildingFactory,
     fileManager: FileManager
 ) async throws {
-    switch machO {
-    case .file(let file):
-        try await dumpSwift(
-            machO: file,
-            imagePath: imagePath,
-            outputDir: outputDir,
-            options: options,
-            interfaceBuilderFactory: interfaceBuilderFactory,
-            fileManager: fileManager
-        )
-    case .loaded(let image):
-        try await dumpSwift(
-            machO: image,
-            imagePath: imagePath,
-            outputDir: outputDir,
-            options: options,
-            interfaceBuilderFactory: interfaceBuilderFactory,
-            fileManager: fileManager
-        )
-    }
-}
+    func buildInterface<MachO: FieldLayoutRenderable>(in image: MachO) async throws -> String {
+        var handlers: [SwiftIndexEvents.Handler] = []
+        if options.logSwiftEvents {
+            let moduleName = URL(fileURLWithPath: imagePath).lastPathComponent
+            handlers.append(SwiftInterfaceTimingHandler(label: moduleName))
+        }
+        let builder = try SwiftInterfaceBuilder(configuration: .init(), eventHandlers: handlers, in: image)
+        let prepareStart = profileNowNanoseconds(enabled: options.profile)
+        try await builder.prepare()
+        profileLogDuration(enabled: options.profile, imagePath: imagePath, name: "dumpSwift.prepare", since: prepareStart)
 
-func dumpSwift(
-    machO: MachOFile,
-    imagePath: String,
-    outputDir: URL,
-    options: DumpOptions,
-    interfaceBuilderFactory: SwiftInterfaceBuildingFactory = DefaultSwiftInterfaceBuilderFactory(),
-    fileManager: FileManager
-) async throws {
-    if shouldSkipSwiftInterface(imagePath: imagePath, outputDir: outputDir, options: options, fileManager: fileManager) {
-        return
+        let printStart = profileNowNanoseconds(enabled: options.profile)
+        let text = try await builder.printRoot().string
+        profileLogDuration(enabled: options.profile, imagePath: imagePath, name: "dumpSwift.printRoot", since: printStart)
+        return text
     }
-    let builder = try interfaceBuilderFactory.makeBuilder(machO: machO)
-    try await dumpSwift(
-        builder: builder,
-        imagePath: imagePath,
-        outputDir: outputDir,
-        options: options,
-        fileManager: fileManager
-    )
-}
 
-func dumpSwift(
-    machO: MachOImage,
-    imagePath: String,
-    outputDir: URL,
-    options: DumpOptions,
-    interfaceBuilderFactory: SwiftInterfaceBuildingFactory = DefaultSwiftInterfaceBuilderFactory(),
-    fileManager: FileManager
-) async throws {
-    if shouldSkipSwiftInterface(imagePath: imagePath, outputDir: outputDir, options: options, fileManager: fileManager) {
-        return
-    }
-    let builder = try interfaceBuilderFactory.makeBuilder(machO: machO)
-    try await dumpSwift(
-        builder: builder,
-        imagePath: imagePath,
-        outputDir: outputDir,
-        options: options,
-        fileManager: fileManager
-    )
-}
-
-func dumpSwift(
-    builder: SwiftInterfaceBuilding,
-    imagePath: String,
-    outputDir: URL,
-    options: DumpOptions,
-    fileManager: FileManager
-) async throws {
     try await dumpSwiftInterface(
         imagePath: imagePath,
         outputDir: outputDir,
         options: options,
-        fileManager: fileManager,
-        buildInterface: {
-            let prepareStart = profileNowNanoseconds(enabled: options.profile)
-            try await builder.prepare()
-            profileLogDuration(enabled: options.profile, imagePath: imagePath, name: "dumpSwift.prepare", since: prepareStart)
-
-            let printStart = profileNowNanoseconds(enabled: options.profile)
-            let text = try await builder.printRoot()
-            profileLogDuration(enabled: options.profile, imagePath: imagePath, name: "dumpSwift.printRoot", since: printStart)
-            return text
+        fileManager: fileManager
+    ) {
+        switch machO {
+        case .file(let file): try await buildInterface(in: file)
+        case .loaded(let image): try await buildInterface(in: image)
         }
-    )
+    }
 }
 
 func swiftInterfaceOutputURL(imagePath: String, outputDir: URL) -> URL {

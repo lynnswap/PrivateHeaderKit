@@ -218,23 +218,6 @@ private func dumpImage(
         imagePath: imagePath,
         outputDir: placement.directory,
         options: options,
-        interfaceBuilderFactory: defaultSwiftInterfaceBuilderFactory(
-            imagePath: imagePath,
-            options: options
-        ),
         fileManager: fileManager
     )
-}
-
-private func defaultSwiftInterfaceBuilderFactory(
-    imagePath: String,
-    options: DumpOptions
-) -> SwiftInterfaceBuildingFactory {
-    if options.logSwiftEvents {
-        let moduleName = URL(fileURLWithPath: imagePath).lastPathComponent
-        return DefaultSwiftInterfaceBuilderFactory(
-            eventHandlers: [SwiftInterfaceTimingHandler(label: moduleName)]
-        )
-    }
-    return DefaultSwiftInterfaceBuilderFactory()
 }
