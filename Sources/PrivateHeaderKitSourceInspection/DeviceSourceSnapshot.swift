@@ -3,7 +3,7 @@ import PrivateHeaderKitHelperProtocol
 
 /// Metadata and a target catalog collected by the helper on the source device.
 package struct DeviceSourceSnapshot: Codable, Hashable, Sendable {
-  package static let currentSchemaVersion = 2
+  package static let currentSchemaVersion = 3
   package let schemaVersion: Int
   package let producerVersion: String
   package let systemVersion: PrivateHeaderKitOperatingSystemVersion

@@ -60,6 +60,14 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
     @Flag(exclusivity: .exclusive, help: "Continue or restart all-target generation.")
     var continuationMode: PrivateHeaderKitContinuationMode?
 
+    private var continuation: PrivateHeaderGeneration.Continuation {
+        switch continuationMode {
+        case .resume: .resume
+        case .fresh: .restart
+        case nil: .automatic
+        }
+    }
+
     var usesInteractiveSelection: Bool {
         platform == nil
             && sourceVersion == nil
@@ -115,8 +123,8 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
                 }
                 return .generateSSH(.init(
                     destination: sshDestination, outputBaseDirectory: outputBaseDirectory,
-                    targetQuery: .allAvailable, continuationMode: continuationMode,
-                    application: selection, includesAnalysisBinary: includesAnalysisBinary
+                    selection: .application(selection, includesBinary: includesAnalysisBinary),
+                    continuation: continuation
                 ))
             }
             guard !includesAnalysisBinary else { throw ValidationError("--include-binary requires --app or --pid") }
@@ -125,8 +133,8 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
             }
             return .generateSSH(.init(
                 destination: sshDestination, outputBaseDirectory: outputBaseDirectory,
-                targetQuery: targetQuery, continuationMode: continuationMode,
-                preferRuntimeMetadata: preferRuntimeMetadata
+                selection: .system(targetQuery, preferRuntimeMetadata: preferRuntimeMetadata),
+                continuation: continuation
             ))
         }
         guard applicationBundleIdentifier == nil, applicationProcessIdentifier == nil, !includesAnalysisBinary else {
@@ -172,7 +180,7 @@ struct PrivateHeaderKitGenerationArguments: ParsableArguments {
             systemRoot: systemRoot,
             outputBaseDirectory: outputBaseDirectory,
             targetQuery: targetQuery,
-            continuationMode: continuationMode,
+            continuation: continuation,
             device: device,
             simulatorHelperPath: simulatorHelperPath,
             preferRuntimeMetadata: preferRuntimeMetadata

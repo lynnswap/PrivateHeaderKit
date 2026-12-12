@@ -65,7 +65,7 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
             root.appendingPathComponent("usr/lib/libobjc.A.dylib").path,
             root.appendingPathComponent("usr/lib/libswiftCore.dylib").path,
         ])
-        #expect(catalog.groups.compactMap(\.primaryTarget?.runtimeInputPath) == [
+        #expect(catalog.groups.compactMap(\.primaryTarget?.source.logicalImagePath) == [
             "/System/Library/Frameworks/AVFoundation.framework",
             "/System/Library/Frameworks/UIKit.framework",
             "/System/Library/PrivateFrameworks/SafariShared.framework",
@@ -147,7 +147,7 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
         #expect(catalog.groups.map(\.selectionCandidate.displayName) == ["Flat", "Versioned"])
         #expect(!catalog.groups.contains { $0.selectionCandidate.displayName == "Future" })
         #expect(catalog.groups.allSatisfy { $0.primaryTarget != nil })
-        #expect(catalog.groups.map { $0.primaryTarget?.runtimeInputPath } == [
+        #expect(catalog.groups.map { $0.primaryTarget?.source.logicalImagePath } == [
             "/System/Library/Frameworks/Flat.framework",
             "/System/Library/Frameworks/Versioned.framework",
         ])
@@ -486,14 +486,14 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
         #expect(frameworkTarget.candidate.identifier == "framework:WebKit.framework")
         #expect(frameworkTarget.artifactRoot == "Frameworks/WebKit")
         #expect(frameworkTarget.inputPath == frameworkLink.path)
-        #expect(frameworkTarget.runtimeInputPath == "/System/Library/Frameworks/WebKit.framework")
+        #expect(frameworkTarget.source.logicalImagePath == "/System/Library/Frameworks/WebKit.framework")
         #expect(frameworkGroup.childTargets.map(\.candidate.displayName) == [
             "Frameworks/WebKit.framework/XPCServices/WebKitHelper.xpc",
         ])
         #expect(bundleTarget.candidate.identifier == "system-library:CoreServices/CoreGlyphs.bundle")
         #expect(bundleTarget.artifactRoot == "SystemLibrary/CoreServices/CoreGlyphs.bundle")
         #expect(bundleTarget.inputPath == bundleLink.path)
-        #expect(bundleTarget.runtimeInputPath == "/System/Library/CoreServices/CoreGlyphs.bundle")
+        #expect(bundleTarget.source.logicalImagePath == "/System/Library/CoreServices/CoreGlyphs.bundle")
     }
 
     @Test func unreadableSystemLibrarySubtreeDoesNotAbortDiscovery() throws {
@@ -738,7 +738,7 @@ struct PrivateHeaderGenerationTargetDiscoveryTests {
             "/usr/lib/libCacheOnly.dylib",
             root.appendingPathComponent("usr/lib/libFilesystem.dylib").path,
         ])
-        #expect(dylibs.map(\.runtimeInputPath) == [
+        #expect(dylibs.map(\.source.logicalImagePath) == [
             "/usr/lib/libBoth.dylib",
             "/usr/lib/libCacheOnly.dylib",
             "/usr/lib/libFilesystem.dylib",

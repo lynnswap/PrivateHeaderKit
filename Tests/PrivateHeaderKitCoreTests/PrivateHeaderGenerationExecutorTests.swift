@@ -89,11 +89,11 @@ struct PrivateHeaderGenerationExecutorTests {
     let executor = fixture.executor(
       runner: runner, runID: "run-resumed"
     )
-    let prepared = try await executor.prepare(fixture.plan(.allAvailable, continuation: .resume))
-    let summary = try #require(try await executor.availableResumeSummary(for: prepared))
+    let prepared = try await executor.prepare(fixture.plan(.allAvailable))
+    let summary = try #require(try await executor.availableResumeSummary(for: prepared, continuation: .resume))
     #expect(summary.latestRunID.rawValue == "run-batch")
     #expect(summary.counts.completed == 1)
-    let result = try await executor.run(prepared)
+    let result = try await executor.run(prepared, continuation: .resume)
     #expect(await runner.invocationCount == 1)
     #expect(await runner.invocations.first?.inputPath.hasSuffix("/Zulu.framework") == true)
     #expect(result.targetCounts.skipped == 1)
@@ -126,7 +126,7 @@ struct PrivateHeaderGenerationExecutorTests {
     let runner = RecordingRunner(contents: "resumed")
     let result = try await fixture.executor(
       runner: runner, runID: "run-resumed"
-    ).run(plan: fixture.plan(.allAvailable, continuation: .resume))
+    ).run(plan: fixture.plan(.allAvailable), continuation: .resume)
     #expect(await runner.invocationCount == (repairedTarget == "Delta" ? 2 : 1))
     #expect(result.targetCounts.skipped == 2)
     #expect(try fixture.readLiveHeader(framework: repairedTarget) == "repaired")
@@ -173,7 +173,7 @@ struct PrivateHeaderGenerationExecutorTests {
       runner: runner, runID: "run-next"
     )
     let prepared = try await executor.prepare(fixture.plan(
-      .allAvailable, rawDumpingOptions: .init(preferRuntimeMetadata: change == "options"),
+      .allAvailable, preferRuntimeMetadata: change == "options",
       producerVersion: version
     ))
     #expect(try await executor.availableResumeSummary(for: prepared) == nil)
@@ -206,12 +206,12 @@ struct PrivateHeaderGenerationExecutorTests {
     )
     let prepared = try await executor.prepare(fixture.plan(
       .allAvailable,
-      continuation: completed ? .resume : .automatic,
       producerVersion: "v2"
     ))
+    let continuation: PrivateHeaderGeneration.Continuation = completed ? .resume : .automatic
     let expected = PrivateHeaderGeneration.GenerationError.incompatibleResume("plan fingerprint changed")
-    await #expect(throws: expected) { _ = try await executor.availableResumeSummary(for: prepared) }
-    await #expect(throws: expected) { _ = try await executor.run(prepared) }
+    await #expect(throws: expected) { _ = try await executor.availableResumeSummary(for: prepared, continuation: continuation) }
+    await #expect(throws: expected) { _ = try await executor.run(prepared, continuation: continuation) }
     #expect(await runner.invocationCount == 0)
   }
 
@@ -250,17 +250,17 @@ struct PrivateHeaderGenerationExecutorTests {
     let fixture = try ExecutorFixture()
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
-    let plan = try fixture.plan(.allAvailable, continuation: .resume)
+    let plan = try fixture.plan(.allAvailable)
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "first"),
       runID: "run-001"
-    ).run(plan: plan)
+    ).run(plan: plan, continuation: .resume)
     let secondRunner = RecordingRunner(contents: "second")
 
     let result = try await fixture.executor(
       runner: secondRunner,
       runID: "run-002"
-    ).run(plan: plan)
+    ).run(plan: plan, continuation: .resume)
 
     #expect(await secondRunner.invocationCount == 0)
     #expect(result.targetCounts.skipped == 1)
@@ -277,13 +277,13 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await fixture.executor(
       runner: RecordingRunner(contents: "first"),
       runID: "run-001"
-    ).run(plan: try fixture.plan(.allAvailable, continuation: .resume, outputBase: alias))
+    ).run(plan: try fixture.plan(.allAvailable, outputBase: alias), continuation: .resume)
     let secondRunner = RecordingRunner(contents: "second")
 
     let result = try await fixture.executor(
       runner: secondRunner,
       runID: "run-002"
-    ).run(plan: try fixture.plan(.allAvailable, continuation: .resume))
+    ).run(plan: try fixture.plan(.allAvailable), continuation: .resume)
 
     #expect(await secondRunner.invocationCount == 0)
     #expect(result.artifactDirectory == fixture.liveURL)
@@ -341,15 +341,15 @@ struct PrivateHeaderGenerationExecutorTests {
     )
     let plan = try fixture.plan(
       .init(commaSeparated: "Foo,Bar"),
-      rawDumpingOptions: .init(useSharedCache: true)
+      useSharedCache: true
     )
 
     let preparedPlan = try await executor.prepare(plan)
-    #expect(preparedPlan.sharedCacheCohort?.cacheUUID == cacheUUID)
+    #expect(preparedPlan.expectedCacheUUID == cacheUUID)
     #expect(await inventoryRunner.invocationCount == 1)
     #expect(try await executor.availableResumeSummary(for: preparedPlan) == nil)
     #expect(await inventoryRunner.invocationCount == 1)
-    _ = try await executor.run(preparedPlan)
+    _ = try await executor.run(preparedPlan, continuation: .resume)
 
     #expect(await inventoryRunner.invocationCount == 1)
     #expect(await rawRunner.invocationCount == 2)
@@ -378,7 +378,7 @@ struct PrivateHeaderGenerationExecutorTests {
     _ = try await executor.run(preparedPlan)
 
     #expect(await inventoryRunner.invocationCount == 0)
-    #expect(preparedPlan.sharedCacheCohort == nil)
+    #expect(preparedPlan.expectedCacheUUID == nil)
   }
 
   @Test func inventoryProducerVersionMismatchFailsDuringPreparation() async throws {
@@ -406,7 +406,7 @@ struct PrivateHeaderGenerationExecutorTests {
       _ = try await executor.prepare(
         try fixture.plan(
           .init(commaSeparated: "Foo"),
-          rawDumpingOptions: .init(useSharedCache: true),
+          useSharedCache: true,
           producerVersion: "v1.0.0"
         )
       )
@@ -415,43 +415,13 @@ struct PrivateHeaderGenerationExecutorTests {
     #expect(!FileManager.default.fileExists(atPath: fixture.outputBase.path))
   }
 
-  @Test func preparedPlanCanChangeItsContinuationWithoutReloadingCohort() async throws
-  {
-    let fixture = try ExecutorFixture()
-    defer { fixture.cleanup() }
-    try fixture.createFramework("Foo.framework")
-    let inventoryRunner = RecordingInventoryRunner(
-      data: try sharedCacheInventoryData(
-        imagePaths: ["/System/Library/Frameworks/Foo.framework/Foo"]
-      )
-    )
-    let executor = fixture.executor(
-      runner: RecordingRunner(contents: nil),
-      inventoryRunner: { invocation in try await inventoryRunner.run(invocation) },
-      runID: "run-unused"
-    )
-    let preparedPlan = try await executor.prepare(
-      try fixture.plan(
-        .init(commaSeparated: "Foo"),
-        rawDumpingOptions: .init(useSharedCache: true)
-      )
-    )
-
-    let resumedPlan = preparedPlan.withContinuation(.resume)
-
-    #expect(resumedPlan.plan.options.continuation == .resume)
-    #expect(resumedPlan.sharedCacheCohort == preparedPlan.sharedCacheCohort)
-    #expect(resumedPlan.selectedTargetIDs == preparedPlan.selectedTargetIDs)
-    #expect(await inventoryRunner.invocationCount == 1)
-  }
-
   @Test func sharedCacheFingerprintIncludesUUIDAndCanonicalInventoryPaths() async throws {
     let fixture = try ExecutorFixture()
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
     let plan = try fixture.plan(
       .init(commaSeparated: "Foo"),
-      rawDumpingOptions: .init(useSharedCache: true)
+      useSharedCache: true
     )
     let firstExecutor = fixture.executor(
       runner: RecordingRunner(contents: nil),
@@ -487,24 +457,8 @@ struct PrivateHeaderGenerationExecutorTests {
     let reordered = try await reorderedExecutor.prepare(plan)
     let changed = try await changedExecutor.prepare(plan)
 
-    let firstFingerprint = PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-      plan,
-      executionMode: .host,
-      sharedCacheCohort: first.sharedCacheCohort
-    )
-    let reorderedFingerprint = PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-      plan,
-      executionMode: .host,
-      sharedCacheCohort: reordered.sharedCacheCohort
-    )
-    let changedFingerprint = PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-      plan,
-      executionMode: .host,
-      sharedCacheCohort: changed.sharedCacheCohort
-    )
-
-    #expect(firstFingerprint == reorderedFingerprint)
-    #expect(firstFingerprint != changedFingerprint)
+    #expect(first.fingerprint == reordered.fingerprint)
+    #expect(first.fingerprint != changed.fingerprint)
   }
 
   @Test func emptySharedCacheInventoryFailsDuringPreparation() async throws {
@@ -518,7 +472,7 @@ struct PrivateHeaderGenerationExecutorTests {
     )
     let plan = try fixture.plan(
       .init(commaSeparated: "Foo"),
-      rawDumpingOptions: .init(useSharedCache: true)
+      useSharedCache: true
     )
 
     await #expect(throws: PrivateHeaderGeneration.GenerationError.self) {
@@ -807,9 +761,9 @@ struct PrivateHeaderGenerationExecutorTests {
     let fixture = try ExecutorFixture()
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
-    let plan = try fixture.plan(.allAvailable, continuation: .resume)
+    let plan = try fixture.plan(.allAvailable)
     _ = try await fixture.executor(runner: RecordingRunner(contents: "first"), runID: "run-first")
-      .run(plan: plan)
+      .run(plan: plan, continuation: .resume)
     // A later run stopped after it had moved one of its files into place.
     let leftover = try PrivateHeaderGeneration.ArtifactPath("Frameworks/Foo/Headers/Leftover.h")
     let leftoverURL = fixture.liveURL.appendingPathComponent(leftover.rawValue)
@@ -829,7 +783,7 @@ struct PrivateHeaderGenerationExecutorTests {
     )
     let runner = RecordingRunner(contents: "regenerated")
 
-    let result = try await fixture.executor(runner: runner, runID: "run-resumed").run(plan: plan)
+    let result = try await fixture.executor(runner: runner, runID: "run-resumed").run(plan: plan, continuation: .resume)
 
     #expect(await runner.invocationCount == 1)
     #expect(result.targetCounts.completed == 1)
@@ -842,22 +796,22 @@ struct PrivateHeaderGenerationExecutorTests {
     defer { fixture.cleanup() }
     try fixture.createFramework("Alpha.framework")
     try fixture.createFramework("Zulu.framework")
-    let plan = try fixture.plan(.allAvailable, continuation: .resume)
+    let plan = try fixture.plan(.allAvailable)
     await #expect(throws: PrivateHeaderGeneration.GenerationError.self) {
       _ = try await fixture.executor(
         runner: RecordingRunner(contents: "first", failingFramework: "Alpha.framework"),
         runID: "run-first"
-      ).run(plan: plan)
+      ).run(plan: plan, continuation: .resume)
     }
     await #expect(throws: PrivateHeaderGeneration.GenerationError.self) {
       _ = try await fixture.executor(
         runner: RecordingRunner(contents: "second", cancelsForFramework: "Alpha.framework"),
         runID: "run-interrupted"
-      ).run(plan: plan)
+      ).run(plan: plan, continuation: .resume)
     }
     let runner = RecordingRunner(contents: "third")
 
-    let result = try await fixture.executor(runner: runner, runID: "run-third").run(plan: plan)
+    let result = try await fixture.executor(runner: runner, runID: "run-third").run(plan: plan, continuation: .resume)
 
     #expect(await runner.invocations.map { $0.inputPath.hasSuffix("/Alpha.framework") } == [true])
     #expect(result.targetCounts.skipped == 1)
@@ -869,13 +823,13 @@ struct PrivateHeaderGenerationExecutorTests {
     let fixture = try ExecutorFixture()
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
-    let plan = try fixture.plan(.allAvailable, continuation: .resume)
+    let plan = try fixture.plan(.allAvailable)
     _ = try await fixture.executor(runner: RecordingRunner(contents: "first"), runID: "run-first")
-      .run(plan: plan)
+      .run(plan: plan, continuation: .resume)
     try FileManager.default.removeItem(at: fixture.stateDirectory)
     let runner = RecordingRunner(contents: "second")
 
-    let result = try await fixture.executor(runner: runner, runID: "run-second").run(plan: plan)
+    let result = try await fixture.executor(runner: runner, runID: "run-second").run(plan: plan, continuation: .resume)
 
     #expect(await runner.invocationCount == 1)
     #expect(result.targetCounts.completed == 1)
@@ -887,11 +841,11 @@ struct PrivateHeaderGenerationExecutorTests {
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
     let content = "# image\t/Foo\nvisibility\tname\tdemangled_name\nexport\t_Foo\t_Foo\n"
-    let plan = try fixture.plan(.allAvailable, continuation: .resume)
+    let plan = try fixture.plan(.allAvailable)
     let first = try await fixture.executor(
       runner: RecordingRunner(contents: content, primaryHeaderName: "Foo.symbols.tsv"),
       runID: "symbols-one"
-    ).run(plan: plan)
+    ).run(plan: plan, continuation: .resume)
     #expect(first.status == .completed)
     #expect(first.artifactCounts.objectiveCHeaders == 0)
     #expect(first.artifactCounts.swiftInterfaces == 0)
@@ -904,7 +858,7 @@ struct PrivateHeaderGenerationExecutorTests {
       contents: "must not regenerate", primaryHeaderName: "Foo.symbols.tsv"
     )
     let resumed = try await fixture.executor(runner: nextRunner, runID: "symbols-two")
-      .run(plan: plan)
+      .run(plan: plan, continuation: .resume)
     #expect(resumed.targetCounts.skipped == 1)
     #expect(resumed.artifactCounts == .init(artifacts: []))
     #expect(await nextRunner.invocationCount == 0)
@@ -915,18 +869,18 @@ struct PrivateHeaderGenerationExecutorTests {
     let fixture = try ExecutorFixture()
     defer { fixture.cleanup() }
     try fixture.createFramework("Foo.framework")
-    let plan = try fixture.plan(.allAvailable, continuation: .resume)
+    let plan = try fixture.plan(.allAvailable)
     _ = try await fixture.executor(runner: RecordingRunner(contents: "first"), runID: "run-first")
-      .run(plan: plan)
+      .run(plan: plan, continuation: .resume)
     try FileManager.default.removeItem(at: fixture.liveURL)
     let runner = RecordingRunner(contents: "regenerated")
     let executor = fixture.executor(runner: runner, runID: "run-resumed")
     let preparedPlan = try await executor.prepare(plan)
 
-    let summary = try #require(try await executor.availableResumeSummary(for: preparedPlan))
+    let summary = try #require(try await executor.availableResumeSummary(for: preparedPlan, continuation: .resume))
     #expect(summary.targets == [.init(targetID: "framework:Foo.framework", status: .pending)])
 
-    let result = try await executor.run(preparedPlan)
+    let result = try await executor.run(preparedPlan, continuation: .resume)
 
     #expect(await runner.invocationCount == 1)
     #expect(result.targetCounts.completed == 1)
@@ -957,10 +911,10 @@ struct PrivateHeaderGenerationExecutorTests {
     let runner = RecordingRunner(contents: "next")
     let executor = fixture.executor(runner: runner, runID: "run-next")
     let prepared = try await executor.prepare(
-      fixture.plan(.allAvailable, continuation: continuation)
+      fixture.plan(.allAvailable)
     )
-    #expect(try await executor.availableResumeSummary(for: prepared) == nil)
-    let result = try await executor.run(prepared)
+    #expect(try await executor.availableResumeSummary(for: prepared, continuation: continuation) == nil)
+    let result = try await executor.run(prepared, continuation: continuation)
     #expect(await runner.invocationCount == (continuation == .resume ? 0 : 1))
     #expect(result.targetCounts.skipped == (continuation == .resume ? 1 : 0))
     #expect(try fixture.readLiveHeader() == (continuation == .resume ? "published" : "next"))
@@ -1043,14 +997,11 @@ struct PrivateHeaderGenerationExecutorTests {
     try fixture.createFramework("Foo.framework")
     try fixture.createFramework("Bar.framework")
     try fixture.createFramework("Baz.framework")
-    let plan = try fixture.plan(
-      .allAvailable,
-      continuation: .resume
-    )
+    let plan = try fixture.plan(.allAvailable)
     let firstRunner = RecordingRunner(contents: "first-run", failingFramework: "Bar.framework")
 
     do {
-      _ = try await fixture.executor(runner: firstRunner, runID: "run-one-failure").run(plan: plan)
+      _ = try await fixture.executor(runner: firstRunner, runID: "run-one-failure").run(plan: plan, continuation: .resume)
       Issue.record("failing target unexpectedly completed")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
       #expect(failure.status == .partial)
@@ -1071,7 +1022,7 @@ struct PrivateHeaderGenerationExecutorTests {
 
     let resumedRunner = RecordingRunner(contents: "resumed")
     let result = try await fixture.executor(runner: resumedRunner, runID: "run-resumed")
-      .run(plan: plan)
+      .run(plan: plan, continuation: .resume)
 
     #expect(await resumedRunner.invocationCount == 1)
     #expect(await resumedRunner.invocations.first?.inputPath.hasSuffix("/Bar.framework") == true)
@@ -1124,7 +1075,7 @@ struct PrivateHeaderGenerationExecutorTests {
 
     do {
       _ = try await fixture.executor(runner: partialRunner, runID: "run-002")
-        .run(plan: try fixture.plan(.init(commaSeparated: "Foo"), continuation: .restart))
+        .run(plan: try fixture.plan(.init(commaSeparated: "Foo")), continuation: .restart)
       Issue.record("partial run unexpectedly returned success")
     } catch let PrivateHeaderGeneration.GenerationError.runFailed(failure) {
       #expect(failure.runID == .init(rawValue: "run-002"))
@@ -1495,10 +1446,11 @@ private actor RecordingInventoryRunner {
 extension PrivateHeaderGeneration.GenerationExecutor {
   fileprivate func run(
     plan: PrivateHeaderGeneration.Plan,
+    continuation: PrivateHeaderGeneration.Continuation = .automatic,
     progressReporter: ProgressReporter? = nil
   ) async throws -> PrivateHeaderGeneration.RunSummary {
     let preparedPlan = try await prepare(plan)
-    return try await run(preparedPlan, progressReporter: progressReporter)
+    return try await run(preparedPlan, continuation: continuation, progressReporter: progressReporter)
   }
 }
 
@@ -1506,7 +1458,6 @@ private struct ExecutorFixture {
   let root: URL
   let systemRoot: URL
   let outputBase: URL
-  let helperURLs: PrivateHeaderGeneration.RawDumping.HelperURLs
   let source: PrivateHeaderGeneration.Source
 
   init() throws {
@@ -1516,10 +1467,6 @@ private struct ExecutorFixture {
     )
     systemRoot = root.appendingPathComponent("RuntimeRoot", isDirectory: true)
     outputBase = root.appendingPathComponent("Output", isDirectory: true)
-    helperURLs = .init(
-      host: root.appendingPathComponent("bin/privateheaderkit"),
-      simulator: root.appendingPathComponent("bin/privateheaderkit-sim")
-    )
     source = try PrivateHeaderGeneration.Source(
       platform: .macOS,
       version: "16.0",
@@ -1600,23 +1547,20 @@ private struct ExecutorFixture {
 
   func plan(
     _ targetQuery: PrivateHeaderGeneration.TargetQuery,
-    continuation: PrivateHeaderGeneration.Continuation = .automatic,
     outputBase: URL? = nil,
-    rawDumpingOptions: PrivateHeaderGeneration.RawDumping.Options = .init(),
+    useSharedCache: Bool = false,
+    preferRuntimeMetadata: Bool = false,
     producerVersion: String = PrivateHeaderKitBuildInfo.version
   ) throws -> PrivateHeaderGeneration.Plan {
-    return PrivateHeaderGeneration.makePlan(
+    PrivateHeaderGeneration.Plan(
       source: source,
       output: .init(baseDirectory: outputBase ?? self.outputBase),
-      options: .init(
-        targetQuery: targetQuery,
-        systemRoot: systemRoot,
-        helperURLs: helperURLs,
-        executionMode: .host,
-        rawDumpingOptions: rawDumpingOptions,
-        continuation: continuation,
-        producerVersion: producerVersion
-      )
+      targetQuery: targetQuery,
+      systemRoot: systemRoot,
+      helperURL: root.appendingPathComponent("bin/privateheaderkit"),
+      useSharedCache: useSharedCache,
+      preferRuntimeMetadata: preferRuntimeMetadata,
+      producerVersion: producerVersion
     )
   }
 

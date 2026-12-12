@@ -3,54 +3,28 @@ import PrivateHeaderKitHelperProtocol
 import PrivateHeaderKitSourceInspection
 
 extension PrivateHeaderGeneration.GenerationExecutor {
-  static func preparePlan(
-    _ plan: PrivateHeaderGeneration.Plan,
-    sharedCacheInventoryRunner: SharedCacheInventoryRunner
-  ) async throws -> PreparedPlan {
-    guard let systemRoot = plan.options.systemRoot else {
-      throw PrivateHeaderGeneration.GenerationError.missingExecutionConfiguration("systemRoot")
-    }
-    guard let helperURLs = plan.options.helperURLs else {
-      throw PrivateHeaderGeneration.GenerationError.missingExecutionConfiguration("helperURLs")
-    }
-    guard let executionMode = plan.options.executionMode else {
-      throw PrivateHeaderGeneration.GenerationError.missingExecutionConfiguration("executionMode")
-    }
-
-    let sharedCacheCohort: SharedCacheCohort?
-    if plan.options.rawDumpingOptions.useSharedCache {
-      sharedCacheCohort = try await loadSharedCacheCohort(
-        helperURLs: helperURLs,
-        executionMode: executionMode,
-        expectedProducerVersion: plan.options.producerVersion,
-        helperEnvironment: plan.options.rawDumpingOptions.helperEnvironment,
-        sharedCacheInventoryRunner: sharedCacheInventoryRunner
-      )
-    } else {
-      sharedCacheCohort = nil
-    }
-
+  package func prepare(_ plan: PrivateHeaderGeneration.Plan) async throws -> PreparedPlan {
+    let systemRoot = plan.executionMode.systemRoot
+    let inventory = plan.useSharedCache ? try await loadSharedCacheInventory(for: plan) : nil
     let catalog: TargetDiscovery.Catalog
-    if let application = plan.options.applicationSource {
+    switch plan.input {
+    case .application(let application):
       catalog = try application.catalog()
-    } else if case .ssh = executionMode {
-      guard let deviceSource = plan.options.deviceSource else {
-        throw PrivateHeaderGeneration.GenerationError.missingExecutionConfiguration("deviceSource")
-      }
-      if let sharedCacheCohort, sharedCacheCohort.cacheUUID != deviceSource.cacheUUID {
+    case .device(let deviceSource):
+      if let inventory, inventory.cacheUUID != deviceSource.cacheUUID {
         throw PrivateHeaderGeneration.GenerationError.deviceCacheChanged(
-          expected: deviceSource.cacheUUID, actual: sharedCacheCohort.cacheUUID
+          expected: deviceSource.cacheUUID, actual: inventory.cacheUUID
         )
       }
       catalog = try deviceSource.validatedCatalog()
-    } else {
+    case .local:
       catalog = try TargetDiscovery.discover(
         in: systemRoot,
-        sharedCacheImagePaths: sharedCacheCohort?.imagePaths ?? []
+        sharedCacheImagePaths: inventory?.imagePaths ?? []
       )
     }
     var seen: Set<String> = []
-    let selectedTargets = try catalog.selectedGroups(matching: plan.options.targetQuery)
+    let selectedTargets = try catalog.selectedGroups(matching: plan.targetQuery)
       .flatMap(\.executionTargets)
       .filter { seen.insert($0.candidate.identifier).inserted }
     guard !selectedTargets.isEmpty else {
@@ -61,22 +35,16 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     return PreparedPlan(
       plan: plan,
       selectedTargets: selectedTargets,
-      sharedCacheCohort: sharedCacheCohort
+      inventory: inventory
     )
   }
 
-  fileprivate static func loadSharedCacheCohort(
-    helperURLs: PrivateHeaderGeneration.RawDumping.HelperURLs,
-    executionMode: PrivateHeaderGeneration.RawDumping.ExecutionMode,
-    expectedProducerVersion: String,
-    helperEnvironment: [String: String],
-    sharedCacheInventoryRunner: SharedCacheInventoryRunner
-  ) async throws -> SharedCacheCohort {
+  private func loadSharedCacheInventory(
+    for plan: PrivateHeaderGeneration.Plan
+  ) async throws -> PrivateHeaderKitSharedCacheInventory {
     try Task.checkCancellation()
     let invocation = PrivateHeaderGeneration.RawDumping.makeSharedCacheInventoryInvocation(
-      helperURLs: helperURLs,
-      executionMode: executionMode,
-      helperEnvironment: helperEnvironment
+      executionMode: plan.executionMode
     )
     let data = try await sharedCacheInventoryRunner(invocation)
     try Task.checkCancellation()
@@ -84,9 +52,9 @@ extension PrivateHeaderGeneration.GenerationExecutor {
       PrivateHeaderKitSharedCacheInventory.self,
       from: data
     )
-    guard inventory.producerVersion == expectedProducerVersion else {
+    guard inventory.producerVersion == plan.producerVersion else {
       throw PrivateHeaderGeneration.GenerationError.producerVersionMismatch(
-        expected: expectedProducerVersion,
+        expected: plan.producerVersion,
         actual: inventory.producerVersion
       )
     }
@@ -95,6 +63,6 @@ extension PrivateHeaderGeneration.GenerationExecutor {
         cacheUUID: inventory.cacheUUID
       )
     }
-    return SharedCacheCohort(inventory)
+    return inventory
   }
 }

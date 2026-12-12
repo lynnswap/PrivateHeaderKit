@@ -77,7 +77,7 @@ struct PrivateHeaderKitCLIArgumentTests {
                     systemRoot: nil,
                     outputBaseDirectory: "/tmp/headers",
                     targetQuery: try .init(commaSeparated: "SwiftUI,UIKit"),
-                    continuationMode: .resume,
+                    continuation: .resume,
                     device: "SIM-001",
                     simulatorHelperPath: "/tmp/sim-helper"
                 )
@@ -112,12 +112,12 @@ struct PrivateHeaderKitCLIArgumentTests {
         }
 
         #expect(command.preferRuntimeMetadata == requestsRuntimeMetadata)
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: command,
-            helperURLs: testPrivateHeaderKitHelperURLs,
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitSimulatorResolution
         )
-        #expect(request.options.rawDumpingOptions.preferRuntimeMetadata == requestsRuntimeMetadata)
+        #expect(request.preferRuntimeMetadata == requestsRuntimeMetadata)
     }
 
     @Test func rootAcceptsWatchOSGenerationOptions() throws {
@@ -140,7 +140,7 @@ struct PrivateHeaderKitCLIArgumentTests {
                     systemRoot: nil,
                     outputBaseDirectory: "/tmp/headers",
                     targetQuery: try .init(commaSeparated: "WatchKit"),
-                    continuationMode: nil,
+                    continuation: .automatic,
                     device: "WATCH-001",
                     simulatorHelperPath: nil
                 )
@@ -417,19 +417,18 @@ struct PrivateHeaderKitCLIExecutionTests {
     }
 
     @Test func implicitWatchOSRuntimeUsesSimulatorFlowAndWatchStorageIdentity() throws {
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: watchOSGenerateCommand(build: nil, systemRoot: nil),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitWatchSimulatorResolution
         )
 
         #expect(request.source.platform == .watchOS)
         #expect(request.source.build == "24R5325f")
         #expect(request.source.storageIdentifier == "watchos-v1-27.0-b1-24~525325~66")
-        #expect(request.options.systemRoot?.path == "/ResolvedWatchRuntime")
+        #expect(request.executionMode.systemRoot.path == "/ResolvedWatchRuntime")
         #expect(
-            request.options.executionMode
+            request.executionMode
                 == testExecutionMode(
                     resolution: testPrivateHeaderKitWatchSimulatorResolution,
                     sourceRuntimeRoot: "/ResolvedWatchRuntime"
@@ -446,30 +445,30 @@ struct PrivateHeaderKitCLIExecutionTests {
             executableURL: host.executable,
             processRunner: host.runner,
             console: Console(output: { _ in }, error: { _ in })
-        ).makeRequest(simulatorResolution: testPrivateHeaderKitWatchSimulatorResolution)
+        ).makePlan(simulatorResolution: testPrivateHeaderKitWatchSimulatorResolution)
 
         #expect(request.source.platform == .watchOS)
-        #expect(
-            request.options.helperURLs?.simulator.lastPathComponent
-                == "privateheaderkit-watch-sim-helper"
-        )
+        guard case .simulator(let helper, _, _) = request.executionMode else {
+            Issue.record("expected a Simulator helper")
+            return
+        }
+        #expect(helper.lastPathComponent == "privateheaderkit-watch-sim-helper")
     }
 
     @Test func implicitIOSRuntimePersistsResolvedBuildIdentity() throws {
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: iosGenerateCommand(build: nil, systemRoot: nil),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitSimulatorResolution
         )
 
         #expect(request.source.build == "24A123")
         #expect(request.source.storageIdentifier == "ios-v1-27.0-b1-24~41123")
-        #expect(request.options.systemRoot?.path == "/ResolvedRuntime")
-        #expect(request.options.rawDumpingOptions.useSharedCache)
-        #expect(request.options.producerVersion == PrivateHeaderKitBuildInfo.version)
+        #expect(request.executionMode.systemRoot.path == "/ResolvedRuntime")
+        #expect(request.useSharedCache)
+        #expect(request.producerVersion == PrivateHeaderKitBuildInfo.version)
         #expect(
-            request.options.executionMode
+            request.executionMode
                 == testExecutionMode(
                     resolution: testPrivateHeaderKitSimulatorResolution,
                     sourceRuntimeRoot: "/ResolvedRuntime"
@@ -489,10 +488,9 @@ struct PrivateHeaderKitCLIExecutionTests {
                 ownership: .borrowed
             )
         )
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: iosGenerateCommand(build: nil, systemRoot: nil),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: resolution
         )
 
@@ -573,19 +571,18 @@ struct PrivateHeaderKitCLIExecutionTests {
     @Test func explicitIOSSystemRootDoesNotBorrowResolvedRuntimeBuild() throws {
         let overrideRoot = try temporaryDirectory().resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: overrideRoot) }
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: iosGenerateCommand(build: nil, systemRoot: overrideRoot.path),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitSimulatorResolution
         )
 
         #expect(request.source.build == nil)
         #expect(request.source.storageIdentifier == "ios-v1-27.0-b0")
-        #expect(request.options.systemRoot?.path == overrideRoot.path)
-        #expect(!request.options.rawDumpingOptions.useSharedCache)
+        #expect(request.executionMode.systemRoot.path == overrideRoot.path)
+        #expect(!request.useSharedCache)
         #expect(
-            request.options.executionMode
+            request.executionMode
                 == testExecutionMode(
                     resolution: testPrivateHeaderKitSimulatorResolution,
                     sourceRuntimeRoot: overrideRoot.path
@@ -598,18 +595,16 @@ struct PrivateHeaderKitCLIExecutionTests {
         defer { try? FileManager.default.removeItem(at: seedRoot) }
         try writeReleaseMetadata(isSeed: true, in: seedRoot, layout: .simulator)
         #expect(throws: PrivateHeaderGeneration.Source.ValidationError.self) {
-            _ = try GenerateCommand.makeRequest(
+            _ = try GenerateCommand.makePlan(
                 for: iosGenerateCommand(build: nil, systemRoot: seedRoot.path),
-                helperURLs: testPrivateHeaderKitHelperURLs,
-
+                helperURL: testHelperURL,
                 simulatorResolution: testPrivateHeaderKitSimulatorResolution
             )
         }
 
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: iosGenerateCommand(build: "24A123", systemRoot: seedRoot.path),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitSimulatorResolution
         )
         #expect(request.source.releaseChannel == .beta)
@@ -626,14 +621,13 @@ struct PrivateHeaderKitCLIExecutionTests {
             systemRoot: publicRoot.path,
             outputBaseDirectory: "/tmp/PrivateHeaderKit",
             targetQuery: .allAvailable,
-            continuationMode: .fresh,
+            continuation: .restart,
             device: nil,
             simulatorHelperPath: nil
         )
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: command,
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitSimulatorResolution
         )
 
@@ -642,16 +636,15 @@ struct PrivateHeaderKitCLIExecutionTests {
     }
 
     @Test func explicitIOSBuildOverridesResolvedRuntimeBuild() throws {
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: iosGenerateCommand(build: "24A999", systemRoot: nil),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitSimulatorResolution
         )
 
         #expect(request.source.build == "24A999")
         #expect(request.source.storageIdentifier == "ios-v1-27.0-b1-24~41999")
-        #expect(request.options.rawDumpingOptions.useSharedCache)
+        #expect(request.useSharedCache)
     }
 
     @Test func explicitIOSRuntimeAliasUsesTheSelectedRuntimeIdentityAndLoadedCache() throws {
@@ -676,71 +669,67 @@ struct PrivateHeaderKitCLIExecutionTests {
             )
         )
 
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: iosGenerateCommand(build: nil, systemRoot: runtimeAlias.path),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: resolution
         )
         let canonicalRuntimeRoot = runtimeRoot.resolvingSymlinksInPath().standardizedFileURL
 
         #expect(request.source.build == "24A123")
         #expect(request.source.storageIdentifier == "ios-v1-27.0-b1-24~41123")
-        #expect(request.options.systemRoot == canonicalRuntimeRoot)
-        #expect(request.options.rawDumpingOptions.useSharedCache)
+        #expect(request.executionMode.systemRoot == canonicalRuntimeRoot)
+        #expect(request.useSharedCache)
         #expect(
-            request.options.executionMode
+            request.executionMode
                 == testExecutionMode(
                     resolution: resolution,
                     sourceRuntimeRoot: canonicalRuntimeRoot.path
                 )
         )
         #expect(
-            request.options.rawDumpingOptions.helperEnvironment["PH_RUNTIME_ROOT"]
+            request.executionMode.environment["PH_RUNTIME_ROOT"]
                 == canonicalRuntimeRoot.path
         )
     }
 
     @Test func explicitIOSBuildOverridesSelectedRuntimeBuildForExplicitRuntimeRoot() throws {
-        let request = try GenerateCommand.makeRequest(
+        let request = try GenerateCommand.makePlan(
             for: iosGenerateCommand(build: "24A999", systemRoot: "/ResolvedRuntime"),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: testPrivateHeaderKitSimulatorResolution
         )
 
         #expect(request.source.build == "24A999")
         #expect(request.source.storageIdentifier == "ios-v1-27.0-b1-24~41999")
-        #expect(request.options.systemRoot?.path == "/ResolvedRuntime")
-        #expect(request.options.rawDumpingOptions.useSharedCache)
+        #expect(request.executionMode.systemRoot.path == "/ResolvedRuntime")
+        #expect(request.useSharedCache)
     }
 
     @Test func macOSUsesLoadedCacheOnlyForTheCurrentRoot() throws {
         // The build keeps the request valid when the Mac running the tests is a seed build.
-        let currentRootRequest = try GenerateCommand.makeRequest(
+        let currentRootRequest = try GenerateCommand.makePlan(
             for: macOSGenerateCommand(build: "24A1", systemRoot: "/"),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: nil
         )
-        #expect(currentRootRequest.options.systemRoot?.path == "/")
-        #expect(currentRootRequest.options.rawDumpingOptions.useSharedCache)
+        #expect(currentRootRequest.executionMode.systemRoot.path == "/")
+        #expect(currentRootRequest.useSharedCache)
 
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let customRoot = root.appendingPathComponent("MountedSystem", isDirectory: true)
         try writeReleaseMetadata(isSeed: false, in: customRoot, layout: .macOS)
-        let customRootRequest = try GenerateCommand.makeRequest(
+        let customRootRequest = try GenerateCommand.makePlan(
             for: macOSGenerateCommand(systemRoot: customRoot.path),
-            helperURLs: testPrivateHeaderKitHelperURLs,
-
+            helperURL: testHelperURL,
             simulatorResolution: nil
         )
         #expect(
-            customRootRequest.options.systemRoot
+            customRootRequest.executionMode.systemRoot
                 == customRoot.resolvingSymlinksInPath().standardizedFileURL
         )
-        #expect(!customRootRequest.options.rawDumpingOptions.useSharedCache)
+        #expect(!customRootRequest.useSharedCache)
     }
 
     @Test func invalidSourceMetadataFailsBeforeHelperResolution() async throws {
@@ -757,7 +746,7 @@ struct PrivateHeaderKitCLIExecutionTests {
                 executableURL: root.appendingPathComponent(".build/debug/privateheaderkit"),
                 processRunner: runner,
                 console: Console(output: { _ in }, error: { _ in })
-            ).makeRequest(simulatorResolution: nil)
+            ).makePlan(simulatorResolution: nil)
         }
 
         #expect(await runner.captureCommandSnapshot().isEmpty)
@@ -1215,7 +1204,7 @@ struct PrivateHeaderKitCLIExecutionTests {
         let command = GenerateCommand.Options(
             platform: .iOS, version: "27.0", build: "24A123", systemRoot: nil,
             outputBaseDirectory: root.appendingPathComponent("Output").path,
-            targetQuery: try .init(commaSeparated: "Foo"), continuationMode: nil, device: nil, simulatorHelperPath: nil
+            targetQuery: try .init(commaSeparated: "Foo"), continuation: .automatic, device: nil, simulatorHelperPath: nil
         )
         do {
             _ = try await SimulatorSession.resolve(for: command, processRunner: runner)
@@ -1295,11 +1284,7 @@ struct PrivateHeaderKitCLIExecutionTests {
             return StreamingCommandResult(status: 0, wasKilled: false, lastLines: [])
         }
 
-        let helperURLs = PrivateHeaderGeneration.RawDumping.HelperURLs(
-            host: helperURL,
-            simulator: root.appendingPathComponent("privateheaderkit-sim-helper")
-        )
-        let request = GenerationRequest(
+        let plan = PrivateHeaderGeneration.Plan(
             source: try PrivateHeaderGeneration.Source(
                 platform: .macOS,
                 version: "16.0",
@@ -1308,19 +1293,13 @@ struct PrivateHeaderKitCLIExecutionTests {
             output: PrivateHeaderGeneration.Output(
                 baseDirectory: root.appendingPathComponent("Output", isDirectory: true)
             ),
-            options: PrivateHeaderGeneration.Options(
-                targetQuery: try .init(commaSeparated: "/usr/lib/libCacheOnly.dylib"),
-                systemRoot: systemRoot,
-                helperURLs: helperURLs,
-                executionMode: .host,
-                rawDumpingOptions: PrivateHeaderGeneration.RawDumping.Options(
-                    useSharedCache: true
-                ),
-                continuation: .restart
-            )
+            targetQuery: try .init(commaSeparated: "/usr/lib/libCacheOnly.dylib"),
+            systemRoot: systemRoot,
+            helperURL: helperURL,
+            useSharedCache: true
         )
         let prepared = try await PreparedGeneration(
-            request: request,
+            plan: plan,
             processRunner: runner,
             recoveryReporter: { _ in }
         )
@@ -1337,12 +1316,9 @@ struct PrivateHeaderKitCLIExecutionTests {
     @Test func rawDumpUsesBufferedRunnerAndRetainsFailureTail() async throws {
         let helperURL = URL(fileURLWithPath: "/tmp/privateheaderkit-raw-helper")
         let invocation = PrivateHeaderGeneration.RawDumping.makeInvocation(
-            try PrivateHeaderGeneration.RawDumping.Request(
-                helperURLs: .init(host: helperURL, simulator: helperURL),
-                executionMode: .host,
-                inputPath: "/System/Library/Frameworks/AppKit.framework",
-                stagingOutputDirectory: URL(fileURLWithPath: "/tmp/privateheaderkit-stage")
-            )
+            executionMode: .host(helper: helperURL, systemRoot: URL(fileURLWithPath: "/")),
+            inputPath: "/System/Library/Frameworks/AppKit.framework",
+            stagingOutputDirectory: URL(fileURLWithPath: "/tmp/privateheaderkit-stage")
         )
 
         let result = try await runPrivateHeaderKitRawDump(
@@ -1375,12 +1351,9 @@ struct PrivateHeaderKitCLIExecutionTests {
         let stage = root.appendingPathComponent("stage", isDirectory: true)
         try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
         let invocation = PrivateHeaderGeneration.RawDumping.makeInvocation(
-            try .init(
-                helperURLs: .init(host: root.appendingPathComponent("helper"), simulator: root),
-                executionMode: .host,
-                inputPath: "/System/Library/Frameworks/AppKit.framework",
-                stagingOutputDirectory: stage
-            )
+            executionMode: .host(helper: root.appendingPathComponent("helper"), systemRoot: URL(fileURLWithPath: "/")),
+            inputPath: "/System/Library/Frameworks/AppKit.framework",
+            stagingOutputDirectory: stage
         )
         let runner = RecordingCommandRunner()
         await runner.setStreamingHandler { command, _, _ in
@@ -1434,15 +1407,9 @@ struct PrivateHeaderKitCLIExecutionTests {
 
         for kind in FixtureKind.allCases {
             let invocation = PrivateHeaderGeneration.RawDumping.makeInvocation(
-                try .init(
-                    helperURLs: .init(
-                        host: root.appendingPathComponent("helper"),
-                        simulator: root
-                    ),
-                    executionMode: .host,
-                    inputPath: "/System/Library/Frameworks/AppKit.framework",
-                    stagingOutputDirectory: stage
-                )
+                executionMode: .host(helper: root.appendingPathComponent("helper"), systemRoot: URL(fileURLWithPath: "/")),
+                inputPath: "/System/Library/Frameworks/AppKit.framework",
+                stagingOutputDirectory: stage
             )
             let runner = RecordingCommandRunner()
             await runner.setStreamingHandler { command, _, _ in
@@ -2048,10 +2015,7 @@ private func hostIsSeed() throws -> Bool {
     try RuntimeReleaseMetadata.isSeed(in: URL(fileURLWithPath: "/", isDirectory: true), layout: .macOS)
 }
 
-private let testPrivateHeaderKitHelperURLs = PrivateHeaderGeneration.RawDumping.HelperURLs(
-    host: URL(fileURLWithPath: "/cohort/privateheaderkit-raw-helper"),
-    simulator: URL(fileURLWithPath: "/cohort/privateheaderkit-sim-helper")
-)
+private let testHelperURL = URL(fileURLWithPath: "/cohort/helper")
 
 private let testPrivateHeaderKitSimulatorResolution = SimulatorResolution(
     runtime: .init(
@@ -2082,9 +2046,10 @@ private func testExecutionMode(
     sourceRuntimeRoot: String
 ) -> PrivateHeaderGeneration.RawDumping.ExecutionMode {
     .simulator(
-        deviceUDID: resolution.resolvedDevice.device.udid,
-        sourceRuntimeRoot: sourceRuntimeRoot,
-        runtime: .init(
+        helper: testHelperURL,
+        systemRoot: canonicalDirectoryURL(path: sourceRuntimeRoot),
+        simulator: .init(
+            deviceUDID: resolution.resolvedDevice.device.udid,
             version: resolution.runtime.version,
             build: resolution.runtime.build,
             identifier: resolution.runtime.identifier,
@@ -2108,7 +2073,7 @@ private func iosGenerateCommand(
         systemRoot: systemRoot,
         outputBaseDirectory: "/tmp/PrivateHeaderKit",
         targetQuery: .allAvailable,
-        continuationMode: .fresh,
+        continuation: .restart,
         device: device,
         simulatorHelperPath: nil
     )
@@ -2125,7 +2090,7 @@ private func watchOSGenerateCommand(
         systemRoot: systemRoot,
         outputBaseDirectory: "/tmp/PrivateHeaderKit",
         targetQuery: .allAvailable,
-        continuationMode: .fresh,
+        continuation: .restart,
         device: nil,
         simulatorHelperPath: nil
     )
@@ -2142,7 +2107,7 @@ private func macOSGenerateCommand(
         systemRoot: systemRoot,
         outputBaseDirectory: "/tmp/PrivateHeaderKit",
         targetQuery: .allAvailable,
-        continuationMode: .fresh,
+        continuation: .restart,
         device: nil,
         simulatorHelperPath: nil
     )
@@ -2177,12 +2142,10 @@ struct PrivateHeaderKitHelperLookupTests {
             simulatorPlatform: platform,
             processRunner: runner
         )
-        try await plan.buildHelpers(using: runner)
+        try await plan.buildIfNeeded(using: runner)
 
-        #expect(
-            plan.helperURLs.host == directory.appendingPathComponent("privateheaderkit-raw-helper")
-        )
-        #expect(plan.helperURLs.simulator == directory.appendingPathComponent(simulatorHelperName))
+        let name = platform == nil ? "privateheaderkit-raw-helper" : simulatorHelperName
+        #expect(plan.helperURL == directory.appendingPathComponent(name))
         #expect(await runner.captureCommandSnapshot().isEmpty)
     }
 
@@ -2215,11 +2178,7 @@ struct PrivateHeaderKitHelperLookupTests {
         )
 
         #expect(
-            plan.helperURLs.host.standardizedFileURL
-                == cohort.appendingPathComponent("privateheaderkit-raw-helper").standardizedFileURL
-        )
-        #expect(
-            plan.helperURLs.simulator.standardizedFileURL
+            plan.helperURL.standardizedFileURL
                 == cohort.appendingPathComponent("privateheaderkit-watch-sim-helper")
                     .standardizedFileURL
         )
@@ -2235,13 +2194,7 @@ struct PrivateHeaderKitHelperLookupTests {
             "--sdk", sdkPath,
             "--triple", simulatorTriple,
         ]
-        let rawBuild = swiftPMHostCommand(configuration: "debug")
-            + ["--product", "privateheaderkit-raw-helper"]
         let simulatorBuild = simulatorCommand + ["--product", "privateheaderkit-sim-helper"]
-        await runner.setCaptureOutput(
-            "build log\n/repo/.build/out/Products/Debug\n",
-            for: swiftPMHostCommand(configuration: "debug") + ["--show-bin-path"]
-        )
         await runner.setCaptureOutput(
             "\n\(sdkPath)\n",
             for: ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"]
@@ -2250,7 +2203,6 @@ struct PrivateHeaderKitHelperLookupTests {
             "\n/repo/.build/privateheaderkit-simulator/bin\n",
             for: simulatorCommand + ["--show-bin-path"]
         )
-        await runner.setCaptureOutput("", for: rawBuild)
         await runner.setCaptureOutput("", for: simulatorBuild)
 
         let plan = try await HelperPlan.resolve(
@@ -2264,21 +2216,18 @@ struct PrivateHeaderKitHelperLookupTests {
         )
 
         #expect(
-            plan.helperURLs.host.path == "/repo/.build/out/Products/Debug/privateheaderkit-raw-helper"
-        )
-        #expect(
-            plan.helperURLs.simulator.path
+            plan.helperURL.path
                 == "/repo/.build/privateheaderkit-simulator/bin/privateheaderkit-sim-helper"
         )
         #expect(!(await runner.captureCommandSnapshot()).contains {
             $0.command.contains("--product")
         })
 
-        try await plan.buildHelpers(using: runner)
+        try await plan.buildIfNeeded(using: runner)
 
         #expect(
             await runner.captureCommandSnapshot().map(\.command).filter { $0.contains("--product") }
-                == [rawBuild, simulatorBuild]
+                == [simulatorBuild]
         )
     }
 
@@ -2294,21 +2243,12 @@ struct PrivateHeaderKitHelperLookupTests {
         ]
         let simulatorBuild = simulatorCommand + ["--product", "privateheaderkit-sim-helper"]
         await runner.setCaptureOutput(
-            "/repo/.build/out/Products/Debug\n",
-            for: swiftPMHostCommand(configuration: "debug") + ["--show-bin-path"]
-        )
-        await runner.setCaptureOutput(
             "\(sdkPath)\n",
             for: ["xcrun", "--sdk", "watchsimulator", "--show-sdk-path"]
         )
         await runner.setCaptureOutput(
             "/repo/.build/privateheaderkit-simulator/watch-bin\n",
             for: simulatorCommand + ["--show-bin-path"]
-        )
-        await runner.setCaptureOutput(
-            "",
-            for: swiftPMHostCommand(configuration: "debug")
-                + ["--product", "privateheaderkit-raw-helper"]
         )
         await runner.setCaptureOutput("", for: simulatorBuild)
 
@@ -2321,17 +2261,17 @@ struct PrivateHeaderKitHelperLookupTests {
             processRunner: runner,
             simulatorArchitecture: "arm64"
         )
-        try await plan.buildHelpers(using: runner)
+        try await plan.buildIfNeeded(using: runner)
 
         #expect(
-            plan.helperURLs.simulator.path
+            plan.helperURL.path
                 == "/repo/.build/privateheaderkit-simulator/watch-bin/privateheaderkit-sim-helper"
         )
         #expect((await runner.captureCommandSnapshot()).contains { $0.command == simulatorBuild })
     }
 
     @Test(arguments: [SimulatorPlatform.iOS, nil])
-    func SwiftPMPlanBuildsOnlyTheHostHelperWithoutASimulatorBuild(
+    func swiftPMUsesExplicitSimulatorHelperOrBuildsHostOnly(
         _ platform: SimulatorPlatform?
     ) async throws {
         // With a platform, the simulator helper is given explicitly. Without one, none is used.
@@ -2355,11 +2295,10 @@ struct PrivateHeaderKitHelperLookupTests {
             simulatorPlatform: platform,
             processRunner: runner
         )
-        try await plan.buildHelpers(using: runner)
+        try await plan.buildIfNeeded(using: runner)
 
-        #expect(plan.helperURLs.host.path == "/repo/.build/release/privateheaderkit-raw-helper")
         if let explicitPath {
-            #expect(plan.helperURLs.simulator.path == explicitPath)
+            #expect(plan.helperURL.path == explicitPath)
             await #expect(throws: ToolingError.self) {
                 _ = try await HelperPlan.resolve(
                     executableURL: URL(
@@ -2370,13 +2309,16 @@ struct PrivateHeaderKitHelperLookupTests {
                     processRunner: runner
                 )
             }
+            #expect(await runner.captureCommandSnapshot().isEmpty)
+        } else {
+            #expect(plan.helperURL.path == "/repo/.build/release/privateheaderkit-raw-helper")
+            #expect(
+                await runner.captureCommandSnapshot().map(\.command) == [
+                    swiftPMHostCommand(configuration: "release") + ["--show-bin-path"],
+                    rawBuild,
+                ]
+            )
         }
-        #expect(
-            await runner.captureCommandSnapshot().map(\.command) == [
-                swiftPMHostCommand(configuration: "release") + ["--show-bin-path"],
-                rawBuild,
-            ]
-        )
     }
 
     @Test func emptySwiftPMBinPathFailsWithoutLayoutFallback() async {

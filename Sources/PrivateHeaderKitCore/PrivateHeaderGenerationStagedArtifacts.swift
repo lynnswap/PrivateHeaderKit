@@ -93,11 +93,11 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     in targetStagingDirectory: URL,
     runtimeRoot: String
   ) -> [URL] {
-    let runtimeInputPath = target.runtimeInputPath
     if case .application(let logicalImagePath) = target.source {
       let bundlePath = URL(fileURLWithPath: logicalImagePath).deletingLastPathComponent().path
       return [appendRelativePath(String(bundlePath.dropFirst()) + "/Headers", to: targetStagingDirectory)]
     }
+    let runtimeInputPath = target.source.logicalImagePath
     let trimmed = runtimeInputPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     if runtimeInputPath.hasPrefix("/usr/lib/") {
       let name = URL(fileURLWithPath: runtimeInputPath).lastPathComponent
@@ -111,16 +111,6 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     ).map { appendRelativePath(relative, to: $0) }
     candidates.append(appendRelativePath(trimmed, to: targetStagingDirectory))
     return candidates
-  }
-
-  static func inputPath(
-    for target: TargetDiscovery.DiscoveredTarget,
-    executionMode: PrivateHeaderGeneration.RawDumping.ExecutionMode
-  ) -> String {
-    switch executionMode {
-    case .host: target.inputPath
-    case .simulator, .ssh: target.runtimeInputPath
-    }
   }
 
   fileprivate static func stageSystemLibraryRoots(stageDirectory: URL, runtimeRoot: String) -> [URL]

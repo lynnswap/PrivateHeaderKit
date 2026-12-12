@@ -98,7 +98,7 @@ struct GenerationWizard: Sendable {
                             systemRoot: source.platform == .macOS ? "/" : nil,
                             outputBaseDirectory: outputBaseDirectory(),
                             targetQuery: targetQuery,
-                            continuationMode: nil,
+                            continuation: .automatic,
                             device: nil,
                             simulatorHelperPath: nil
                         ),
@@ -110,27 +110,21 @@ struct GenerationWizard: Sendable {
                         let outcome = try await generate.simulatorSession.run(
                             for: generate.options
                         ) { simulatorResolution in
-                            var request = try await generate.makeRequest(
+                            var plan = try await generate.makePlan(
                                 simulatorResolution: simulatorResolution
                             )
-                            var query = targetQuery
                             while true {
                                 let preparedGeneration: PreparedGeneration
                                 do {
                                     preparedGeneration = try await PreparedGeneration(
-                                        request: request,
+                                        plan: plan,
                                         processRunner: processRunner,
                                         recoveryReporter: console.error
                                     )
                                 } catch let error as PrivateHeaderGeneration.GenerationError {
                                     guard case .unresolvedTargetQuery = error else { throw error }
                                     console.error("error: \(error.description)")
-                                    query = try await promptTargetQuery(prompt: "Targets:")
-                                    var options = request.options
-                                    options.targetQuery = query
-                                    request = GenerationRequest(
-                                        source: request.source, output: request.output, options: options
-                                    )
+                                    plan.targetQuery = try await promptTargetQuery(prompt: "Targets:")
                                     continue
                                 }
                                 let continuation = try await promptContinuation(
@@ -140,7 +134,6 @@ struct GenerationWizard: Sendable {
                                 return try await preparedGeneration.runReporting(
                                     to: console,
                                     continuation: continuation,
-                                    targetQuery: query.rawValue,
                                     clearScreen: clearScreen
                                 )
                             }
@@ -174,12 +167,12 @@ struct GenerationWizard: Sendable {
     private func promptContinuation(
         for preparedGeneration: PreparedGeneration
     ) async throws -> PrivateHeaderGeneration.Continuation {
-        let request = preparedGeneration.request
+        let plan = preparedGeneration.plan
         let summary = try await preparedGeneration.summary()
         switch summary {
         case .incompatibleResume(let reason):
             renderIncompatibleResumeScreen(
-                sourceDisplayName: request.source.displayName,
+                sourceDisplayName: plan.source.displayName,
                 reason: reason
             )
             let action: PrivateHeaderKitIncompatibleResumeAction = try await promptIndexedSelection(
@@ -191,10 +184,10 @@ struct GenerationWizard: Sendable {
             }
             return .restart
         case .noUnfinishedRun:
-            return request.options.continuation
+            return .automatic
         case .unfinished(let resumeSummary):
             renderResumeScreen(
-                sourceDisplayName: request.source.displayName,
+                sourceDisplayName: plan.source.displayName,
                 summary: resumeSummary
             )
             let action: PrivateHeaderKitInteractiveAction = try await promptIndexedSelection(

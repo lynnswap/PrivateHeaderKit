@@ -15,9 +15,15 @@ extension PrivateHeaderGeneration.RawDumping {
   }
 }
 
+extension PrivateHeaderGeneration.RawDumping.ExecutionMode {
+  func remoteAttemptDirectory(for id: UUID) -> String? {
+    guard case .ssh(let connection) = self else { return nil }
+    return connection.directory + "/runs/" + id.uuidString.lowercased()
+  }
+}
+
 extension PrivateHeaderGeneration.RawDumping.Invocation {
   package var remoteAttemptDirectory: String? {
-    guard case .ssh(_, let directory, _) = executionMode else { return nil }
-    return directory + "/runs/" + processHandshakeID.uuidString.lowercased()
+    executionMode.remoteAttemptDirectory(for: processHandshakeID)
   }
 }

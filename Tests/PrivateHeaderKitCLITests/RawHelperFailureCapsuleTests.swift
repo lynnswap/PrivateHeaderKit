@@ -304,15 +304,9 @@ struct RawHelperFailureCapsuleTests {
         let stage = root.appendingPathComponent("stage", isDirectory: true)
         try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
         let invocation = PrivateHeaderGeneration.RawDumping.makeInvocation(
-            try .init(
-                helperURLs: .init(
-                    host: root.appendingPathComponent("privateheaderkit-raw-helper"),
-                    simulator: root.appendingPathComponent("privateheaderkit-sim-helper")
-                ),
-                executionMode: .host,
-                inputPath: "/System/Library/Frameworks/AppKit.framework",
-                stagingOutputDirectory: stage
-            )
+            executionMode: .host(helper: root.appendingPathComponent("privateheaderkit-raw-helper"), systemRoot: URL(fileURLWithPath: "/")),
+            inputPath: "/System/Library/Frameworks/AppKit.framework",
+            stagingOutputDirectory: stage
         )
         return (root, invocation)
     }

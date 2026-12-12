@@ -35,9 +35,9 @@ struct PrivateHeaderKitHelperExecution: Sendable {
             if case .success(let output) = outcome, isSuccessful(output) {
                 return output
             }
-            guard case .simulator(let deviceUDID, _, let runtime) = executionMode,
+            guard case .simulator(_, _, let runtime) = executionMode,
                   try await recoverSimulatorIfUnavailable(
-                    deviceUDID: deviceUDID,
+                    deviceUDID: runtime.deviceUDID,
                     runtimeIdentifier: runtime.identifier
                   )
             else {

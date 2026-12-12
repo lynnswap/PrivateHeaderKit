@@ -21,9 +21,10 @@ struct PrivateHeaderKitSSHGenerationTests {
     }
     #expect(command.destination == destination)
     #expect(command.outputBaseDirectory == "/tmp/Headers")
-    #expect(command.targetQuery.rawValue == "SpringBoard,SpringBoardUI")
+    #expect(command.selection == .system(
+      try .init(commaSeparated: "SpringBoard,SpringBoardUI"), preferRuntimeMetadata: false
+    ))
     #expect(command.continuation == .resume)
-    #expect(!command.preferRuntimeMetadata)
   }
 
   @Test func sshRuntimeMetadataRequiresAnExplicitOption() throws {
@@ -34,7 +35,7 @@ struct PrivateHeaderKitSSHGenerationTests {
       Issue.record("SSH runtime metadata did not produce an SSH command")
       return
     }
-    #expect(command.preferRuntimeMetadata)
+    #expect(command.selection == .system(try .init(commaSeparated: "SpringBoard"), preferRuntimeMetadata: true))
   }
 
   @Test func sshBootstrapSetsPATHBeforeLaunchingTheQuotedShellPayload() async throws {
@@ -249,7 +250,11 @@ struct PrivateHeaderKitSSHGenerationTests {
     let errors = SSHTestMessages()
     do {
       _ = try await SSHGenerateCommand(
-        options: .init(destination: "iphone-se", outputBaseDirectory: fixture.output.path, targetQuery: try .init(commaSeparated: "libobjc.A.dylib"), continuationMode: nil),
+        options: .init(
+          destination: "iphone-se", outputBaseDirectory: fixture.output.path,
+          selection: .system(try .init(commaSeparated: "libobjc.A.dylib"), preferRuntimeMetadata: false),
+          continuation: .automatic
+        ),
         executableURL: fixture.executable, processRunner: runner,
         console: Console(output: { _ in }, error: errors.append)
       ).run()
@@ -393,18 +398,10 @@ struct PrivateHeaderKitSSHGenerationTests {
     let snapshot = try JSONDecoder().decode(
       DeviceSourceSnapshot.self, from: fixture.snapshotData
     )
-    let helper = fixture.root.appendingPathComponent("privateheaderkit-device-helper")
-    let request = GenerationRequest(
-      source: try snapshot.source(), output: .init(baseDirectory: fixture.output),
-      options: .init(
-        targetQuery: try .init(commaSeparated: "libobjc.A.dylib"), systemRoot: URL(fileURLWithPath: "/"),
-        helperURLs: .init(host: helper, simulator: helper, device: helper),
-        executionMode: .ssh(destination: "iphone-se", directory: "/tmp/phk-fixture"),
-        rawDumpingOptions: .init(useSharedCache: true), deviceSource: snapshot
-      )
-    )
-    let plan = PrivateHeaderGeneration.makePlan(
-      source: request.source, output: request.output, options: request.options
+    let plan = try PrivateHeaderGeneration.Plan(
+      device: snapshot, connection: .init(destination: "iphone-se", directory: "/tmp/phk-fixture"),
+      output: .init(baseDirectory: fixture.output),
+      targetQuery: .init(commaSeparated: "libobjc.A.dylib")
     )
     let inventory = try JSONEncoder().encode(PrivateHeaderKitSharedCacheInventory(
       cacheUUID: fixture.cacheUUID, imagePaths: ["/usr/lib/libobjc.A.dylib"]
@@ -429,14 +426,14 @@ struct PrivateHeaderKitSSHGenerationTests {
       throw ToolingError.message("fixture archive transfer failed")
     }
     let prepared = try await PreparedGeneration(
-      request: request, processRunner: runner, recoveryReporter: { _ in }
+      plan: plan, processRunner: runner, recoveryReporter: { _ in }
     )
     let errors = SSHTestMessages()
     let output = SSHTestMessages()
     let child = Task {
       try await prepared.runReporting(
         to: Console(output: output.append, error: errors.append),
-        continuation: .automatic, targetQuery: "libobjc.A.dylib"
+        continuation: .automatic
       )
     }
     let outcome = try await child.value
@@ -457,7 +454,7 @@ struct PrivateHeaderKitSSHGenerationTests {
     defer { try? FileManager.default.removeItem(at: archive.deletingLastPathComponent()) }
     #expect(errors.text.contains(archive.path))
     #expect(try Data(contentsOf: archive) == Data("retained partial archive".utf8))
-    #expect(!archive.path.hasPrefix(request.output.baseDirectory.path + "/"))
+    #expect(!archive.path.hasPrefix(plan.output.baseDirectory.path + "/"))
     #expect(!FileManager.default.fileExists(atPath: plan.stateDirectory.appendingPathComponent("staging/" + run.id.rawValue).path))
     #expect(run.counts.completed == 0)
     #expect(run.publishedArtifactCounts == .init(artifacts: []))
@@ -509,13 +506,11 @@ private struct SSHGenerationFixture: Sendable {
   func invocation() throws -> PrivateHeaderGeneration.RawDumping.Invocation {
     let staging = root.appendingPathComponent("stage")
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-    let helper = root.appendingPathComponent("privateheaderkit-device-helper")
-    return PrivateHeaderGeneration.RawDumping.makeInvocation(try .init(
-      helperURLs: .init(host: helper, simulator: helper),
-      executionMode: .ssh(destination: "iphone-se", directory: "/tmp/privateheaderkit-fixture"),
+    return PrivateHeaderGeneration.RawDumping.makeInvocation(
+      executionMode: .ssh(.init(destination: "iphone-se", directory: "/tmp/privateheaderkit-fixture")),
       inputPath: "/System/Library/PrivateFrameworks/SpringBoard.framework",
       stagingOutputDirectory: staging
-    ))
+    )
   }
 
   func writeRecoveredAttempt(_ invocation: PrivateHeaderGeneration.RawDumping.Invocation, to recovery: URL) throws {

@@ -9,7 +9,6 @@ enum DyldSharedCacheAccessError: Error, Equatable, CustomStringConvertible, Send
     case missingImagePath(index: Int)
     case invalidImagePath(index: Int, path: String)
     case invalidImageAddress(path: String)
-    case missingExpectedUUID
     case expectedUUIDMismatch(expected: UUID, actual: UUID)
     case missingSimulatorRuntimeRoot
     case simulatorRuntimeRootMismatch(expected: String, actual: String)
@@ -29,8 +28,6 @@ enum DyldSharedCacheAccessError: Error, Equatable, CustomStringConvertible, Send
             "the loaded dyld shared cache image at index \(index) has an invalid logical path: \(path)"
         case .invalidImageAddress(let path):
             "the loaded dyld shared cache contains an invalid image address for \(path)"
-        case .missingExpectedUUID:
-            "shared-cache dumping requires --expected-cache-uuid"
         case .expectedUUIDMismatch(let expected, let actual):
             "dyld shared-cache UUID mismatch: expected \(expected.uuidString.lowercased()), got \(actual.uuidString.lowercased())"
         case .missingSimulatorRuntimeRoot:

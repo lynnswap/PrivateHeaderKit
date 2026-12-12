@@ -86,20 +86,17 @@ extension TargetDiscovery {
         /// The directory, relative to a source's artifact directory, that receives the target's files.
         package let artifactRoot: String
         package let inputPath: String
-        package let runtimeInputPath: String
 
         package init(
             candidate: TargetCandidate,
             source: SourceMetadata,
             artifactRoot: String,
-            inputPath: String,
-            runtimeInputPath: String
+            inputPath: String
         ) {
             self.candidate = candidate
             self.source = source
             self.artifactRoot = artifactRoot
             self.inputPath = inputPath
-            self.runtimeInputPath = runtimeInputPath
         }
     }
 
@@ -109,7 +106,7 @@ extension TargetDiscovery {
         case usrLibDylib(UsrLibDylibSource)
         case application(logicalImagePath: String)
 
-        var runtimeInputPath: String {
+        package var logicalImagePath: String {
             switch self {
             case .framework(let source):
                 "/System/Library/\(source.systemLibraryRelativePath)"
@@ -430,7 +427,7 @@ private extension TargetDiscovery {
             let sourceMetadata = SourceMetadata.usrLibDylib(source)
             let inputPath = filesystemDylibNameSet.contains(name)
                 ? hostInputPath(for: sourceMetadata, in: systemRoot)
-                : sourceMetadata.runtimeInputPath
+                : sourceMetadata.logicalImagePath
             let candidate = try TargetCandidate(
                 identifier: "usr-lib:\(name)",
                 displayName: name,
@@ -443,8 +440,7 @@ private extension TargetDiscovery {
                 candidate: candidate,
                 source: sourceMetadata,
                 artifactRoot: "usr/lib/\(name)",
-                inputPath: inputPath,
-                runtimeInputPath: sourceMetadata.runtimeInputPath
+                inputPath: inputPath
             )
             return DiscoveredTargetGroup(
                 selectionCandidate: candidate,
@@ -511,7 +507,7 @@ private extension TargetDiscovery {
             }
         }
 
-        return targets.sorted { $0.source.runtimeInputPath < $1.source.runtimeInputPath }
+        return targets.sorted { $0.source.logicalImagePath < $1.source.logicalImagePath }
     }
 
     static func systemLibraryBundleGroup(
@@ -598,8 +594,7 @@ private extension TargetDiscovery {
             candidate: candidate,
             source: source,
             artifactRoot: artifactRoot(systemLibraryRelativePath: systemLibraryRelativePath),
-            inputPath: hostInputPath(for: source, in: systemRoot),
-            runtimeInputPath: source.runtimeInputPath
+            inputPath: hostInputPath(for: source, in: systemRoot)
         )
     }
 
@@ -698,7 +693,7 @@ private extension TargetDiscovery {
     }
 
     static func hostInputPath(for source: SourceMetadata, in systemRoot: URL) -> String {
-        let relativePath = String(source.runtimeInputPath.dropFirst())
+        let relativePath = String(source.logicalImagePath.dropFirst())
         return systemRoot.appendingPathComponent(relativePath, isDirectory: false).path
     }
 

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import PrivateHeaderKitHelperProtocol
 
 extension PrivateHeaderGeneration {
   package enum Continuation: Hashable, Sendable {
@@ -66,14 +67,13 @@ extension PrivateHeaderGeneration {
 
 extension PrivateHeaderGeneration.GenerationExecutor {
   static func continuationDecision(
-    plan: PrivateHeaderGeneration.Plan,
-    targetIDs: [String],
-    fingerprint: String,
+    _ preparedPlan: PreparedPlan,
+    continuation: PrivateHeaderGeneration.Continuation,
     store: GenerationStore,
     at date: Date
   ) async throws -> PrivateHeaderGeneration.ContinuationDecision {
-    let continuation = plan.options.continuation
-    guard plan.options.targetQuery.requestsAllAvailableTargets, continuation != .restart else {
+    let plan = preparedPlan.plan
+    guard plan.targetQuery.requestsAllAvailableTargets, continuation != .restart else {
       return .generate
     }
     let availableTargetIDs = Self.targetIDsWithAllArtifactsPresent(
@@ -88,13 +88,13 @@ extension PrivateHeaderGeneration.GenerationExecutor {
 
     if continuation == .automatic, !checkpoint.hasUnfinishedWork { return .generate }
 
-    guard checkpoint.run.planFingerprint == fingerprint else {
+    guard checkpoint.run.planFingerprint == preparedPlan.fingerprint else {
       throw PrivateHeaderGeneration.GenerationError.incompatibleResume("plan fingerprint changed")
     }
-    guard Set(checkpoint.run.targetIDs).isSubset(of: Set(targetIDs)) else {
+    guard Set(checkpoint.run.targetIDs).isSubset(of: Set(preparedPlan.selectedTargetIDs)) else {
       throw PrivateHeaderGeneration.GenerationError.incompatibleResume("selected target set shrank")
     }
-    let summary = checkpoint.resumeSummary(selectedTargetIDs: targetIDs, at: date)
+    let summary = checkpoint.resumeSummary(selectedTargetIDs: preparedPlan.selectedTargetIDs, at: date)
     return continuation == .resume ? .resume(summary) : .requiresResume(summary)
   }
 
@@ -118,39 +118,39 @@ extension PrivateHeaderGeneration.GenerationExecutor {
 extension PrivateHeaderGeneration.GenerationExecutor {
   /// Identifies the inputs that decide what an all-target run produces. A run resumes only
   /// an earlier run with the same fingerprint.
-  package static func planFingerprint(
+  static func planFingerprint(
     _ plan: PrivateHeaderGeneration.Plan,
-    executionMode: PrivateHeaderGeneration.RawDumping.ExecutionMode,
-    sharedCacheCohort: SharedCacheCohort?
+    inventory: PrivateHeaderKitSharedCacheInventory?
   ) -> String {
     var components = [
       "privateheaderkit-plan-fingerprint-v5",
       plan.source.storageIdentifier,
-      plan.options.systemRoot?.standardizedFileURL.path ?? "",
-      plan.options.producerVersion,
-      String(plan.options.rawDumpingOptions.useSharedCache),
-      String(plan.options.rawDumpingOptions.preferRuntimeMetadata),
+      plan.executionMode.systemRoot.standardizedFileURL.path,
+      plan.producerVersion,
+      String(plan.useSharedCache),
+      String(plan.preferRuntimeMetadata),
     ]
-    if plan.options.applicationSource != nil {
-      components += ["recovered-application", "include-analysis-binary", String(plan.options.includesAnalysisBinary)]
+    if let application = plan.application {
+      components += ["recovered-application", "include-analysis-binary", String(application.localBinaryURL != nil)]
     }
-    if let sharedCacheCohort {
+    if let inventory {
+      let digest = SHA256.hash(data: canonicalFingerprintPayload(inventory.imagePaths))
       components += [
         "loaded-shared-cache",
-        String(sharedCacheCohort.schemaVersion),
-        sharedCacheCohort.cacheUUID.uuidString.lowercased(),
-        sharedCacheCohort.imagePathDigest,
+        String(inventory.schemaVersion),
+        inventory.cacheUUID.uuidString.lowercased(),
+        digest.map { String(format: "%02x", $0) }.joined(),
       ]
     } else {
       components.append("filesystem-only")
     }
-    switch executionMode {
+    switch plan.executionMode {
     case .host:
       components.append("host")
     case .simulator(_, let sourceRuntimeRoot, let runtime):
       components += [
         "simulator",
-        sourceRuntimeRoot,
+        sourceRuntimeRoot.path,
         runtime.version,
         runtime.build,
         runtime.identifier,
@@ -159,12 +159,9 @@ extension PrivateHeaderGeneration.GenerationExecutor {
     case .ssh:
       components.append("iphoneos")
     }
-    for key in plan.options.rawDumpingOptions.helperEnvironment.keys.sorted() {
-      components += [
-        "environment",
-        key,
-        plan.options.rawDumpingOptions.helperEnvironment[key] ?? "",
-      ]
+    // v5 records the source environment before simctl adds its child variables.
+    if let root = plan.executionMode.environment["PH_RUNTIME_ROOT"] {
+      components += ["environment", "PH_RUNTIME_ROOT", root]
     }
     let digest = SHA256.hash(data: canonicalFingerprintPayload(components))
     return digest.map { String(format: "%02x", $0) }.joined()

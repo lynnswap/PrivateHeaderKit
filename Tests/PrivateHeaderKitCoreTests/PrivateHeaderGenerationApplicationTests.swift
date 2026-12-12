@@ -20,13 +20,13 @@ struct PrivateHeaderGenerationApplicationTests {
     let fixture = try ApplicationGenerationFixture()
     defer { fixture.cleanup() }
     func fingerprint(destination: String, directory: String, includesBinary: Bool) throws -> String {
-      let mode = PrivateHeaderGeneration.RawDumping.ExecutionMode.ssh(destination: destination, directory: directory)
+      let connection = PrivateHeaderGeneration.RawDumping.SSHConnection(destination: destination, directory: directory)
       let application = PrivateHeaderGeneration.ApplicationSourceSnapshot(
-        identity: fixture.identity, recoveredBinaryPath: directory + "/Executable", localBinaryURL: fixture.binary
+        identity: fixture.identity, recoveredBinaryPath: directory + "/Executable", localBinaryURL: includesBinary ? fixture.binary : nil
       )
-      let plan = fixture.plan(application: application, mode: mode, includesBinary: includesBinary)
+      let plan = try fixture.plan(application: application, connection: connection)
       return PrivateHeaderGeneration.GenerationExecutor.planFingerprint(
-        plan, executionMode: mode, sharedCacheCohort: nil
+        plan, inventory: nil
       )
     }
     let first = try fingerprint(destination: "device", directory: "/tmp/first", includesBinary: false)
@@ -39,7 +39,7 @@ struct PrivateHeaderGenerationApplicationTests {
     defer { fixture.cleanup() }
     let application = fixture.application
     let executor = fixture.executor(contents: "// application fixture\n", status: 0)
-    let plan = fixture.plan(application: application, includesBinary: true)
+    let plan = try fixture.plan(application: application)
     let result = try await executor.run(try await executor.prepare(plan))
     #expect(result.status == .completed)
     #expect(result.targetCounts.completed == 1)
@@ -51,7 +51,7 @@ struct PrivateHeaderGenerationApplicationTests {
   @Test func partialApplicationGenerationPreservesPreviouslyPublishedArtifacts() async throws {
     let fixture = try ApplicationGenerationFixture()
     defer { fixture.cleanup() }
-    let plan = fixture.plan(application: fixture.application)
+    let plan = try fixture.plan(application: fixture.application)
     let first = fixture.executor(contents: "// successful fixture\n", status: 0)
     _ = try await first.run(try await first.prepare(plan))
     let failed = fixture.executor(contents: "// incomplete fixture\n", status: 1)
@@ -100,24 +100,24 @@ private struct ApplicationGenerationFixture: Sendable {
 
   func plan(
     application: PrivateHeaderGeneration.ApplicationSourceSnapshot,
-    mode: PrivateHeaderGeneration.RawDumping.ExecutionMode = .ssh(destination: "device", directory: "/tmp/owned"),
-    includesBinary: Bool = false
-  ) -> PrivateHeaderGeneration.Plan {
-    PrivateHeaderGeneration.makePlan(
-      source: try! .init(platform: .iOS, version: "26.0", build: "23A100", metadataIsSeed: false, imageVariant: .iPhoneOSApplication(identity)),
-      output: output, options: .init(
-        systemRoot: URL(fileURLWithPath: "/"), helperURLs: .init(host: root.appendingPathComponent("helper"), simulator: root.appendingPathComponent("helper")),
-        executionMode: mode, applicationSource: application, includesAnalysisBinary: includesBinary
-      )
+    connection: PrivateHeaderGeneration.RawDumping.SSHConnection = .init(destination: "device", directory: "/tmp/owned")
+  ) throws -> PrivateHeaderGeneration.Plan {
+    try PrivateHeaderGeneration.Plan(
+      application: application,
+      systemVersion: .init(version: "26.0", build: "23A100", metadataIsSeed: false),
+      connection: connection, output: output
     )
   }
 
   func executor(contents: String, status: Int32) -> PrivateHeaderGeneration.GenerationExecutor {
     let logicalPath = application.logicalImagePath
+    let recoveredPath = application.recoveredBinaryPath
     return .init(rawDumpRunner: { invocation in
       #expect(!invocation.command.contains("-c"))
       #expect(!invocation.command.contains("-R"))
+      #expect(invocation.inputPath == recoveredPath)
       #expect(invocation.command.last?.contains("--image-path") == true)
+      #expect(invocation.command.last?.contains(logicalPath) == true)
       let path = String(URL(fileURLWithPath: logicalPath).deletingLastPathComponent().path.dropFirst()) + "/Headers"
       let directory = invocation.stagingOutputDirectory.appendingPathComponent(path)
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

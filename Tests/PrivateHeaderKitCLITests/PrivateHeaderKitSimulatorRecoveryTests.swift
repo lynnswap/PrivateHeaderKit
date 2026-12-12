@@ -48,7 +48,7 @@ struct PrivateHeaderKitSimulatorRecoveryTests {
         #expect(result.terminationStatus == 0)
         #expect(result.failureSummary == nil)
         #expect(await runner.streamingCommandSnapshot().map(\.command) == [invocation.command, invocation.command])
-        #expect(await runner.streamingCommandSnapshot().map(\.env) == [invocation.environment, invocation.environment])
+        #expect(await runner.streamingCommandSnapshot().map(\.env) == [invocation.executionMode.environment, invocation.executionMode.environment])
         #expect(await runner.simpleCommandSnapshot().map(\.command) == [fixture.bootCommand])
         #expect(try FileManager.default.contentsOfDirectory(atPath: invocation.stagingOutputDirectory.path) == ["Fresh.h"])
     }
@@ -208,7 +208,6 @@ struct PrivateHeaderKitSimulatorRecoveryTests {
         let fixture = try SimulatorRecoveryFixture()
         defer { fixture.cleanup() }
         let invocation = PrivateHeaderGeneration.RawDumping.makeSharedCacheInventoryInvocation(
-            helperURLs: fixture.helperURLs,
             executionMode: fixture.executionMode
         )
         let inventory = try JSONEncoder().encode(PrivateHeaderKitSharedCacheInventory(
@@ -241,7 +240,6 @@ struct PrivateHeaderKitSimulatorRecoveryTests {
         let fixture = try SimulatorRecoveryFixture()
         defer { fixture.cleanup() }
         let invocation = PrivateHeaderGeneration.RawDumping.makeSharedCacheInventoryInvocation(
-            helperURLs: fixture.helperURLs,
             executionMode: fixture.executionMode
         )
         let runner = RecordingCommandRunner()
@@ -266,7 +264,7 @@ struct PrivateHeaderKitSimulatorRecoveryTests {
     func generationWaitsBeforeTheNextTargetAndStopsIfBootFails(bootFails: Bool) async throws {
         let fixture = try SimulatorRecoveryFixture()
         defer { fixture.cleanup() }
-        let request = try fixture.generationRequest()
+        let plan = try fixture.generationPlan()
         let runner = RecordingCommandRunner()
         let attempts = RecoveryAttemptCounter()
         let bootGate = RecoveryBootGate()
@@ -287,7 +285,7 @@ struct PrivateHeaderKitSimulatorRecoveryTests {
             }
         }
         let prepared = try await PreparedGeneration(
-            request: request,
+            plan: plan,
             processRunner: runner,
             recoveryReporter: { _ in }
         )
@@ -340,29 +338,25 @@ private struct SimulatorRecoveryFixture: Sendable {
     var listCommand: [String] { ["xcrun", "simctl", "list", "devices", "available", "-j"] }
     var bootCommand: [String] { ["xcrun", "simctl", "bootstatus", deviceUDID, "-b"] }
     var runtimeRoot: URL { root.appendingPathComponent("RuntimeRoot", isDirectory: true) }
-    var helperURLs: PrivateHeaderGeneration.RawDumping.HelperURLs {
+    var helperURL: URL { root.appendingPathComponent("privateheaderkit-sim-helper") }
+    var simulator: PrivateHeaderGeneration.RawDumping.Simulator {
         .init(
-            host: root.appendingPathComponent("privateheaderkit-raw-helper"),
-            simulator: root.appendingPathComponent("privateheaderkit-sim-helper")
+            deviceUDID: deviceUDID, version: "27.0", build: "24A1",
+            identifier: runtimeIdentifier, runtimeRoot: runtimeRoot.path
         )
     }
     var executionMode: PrivateHeaderGeneration.RawDumping.ExecutionMode {
-        .simulator(
-            deviceUDID: deviceUDID,
-            sourceRuntimeRoot: runtimeRoot.path,
-            runtime: .init(version: "27.0", build: "24A1", identifier: runtimeIdentifier, runtimeRoot: runtimeRoot.path)
-        )
+        .simulator(helper: helperURL, systemRoot: runtimeRoot, simulator: simulator)
     }
 
     func invocation(host: Bool = false) throws -> PrivateHeaderGeneration.RawDumping.Invocation {
         let staging = root.appendingPathComponent("stage", isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-        return PrivateHeaderGeneration.RawDumping.makeInvocation(try .init(
-            helperURLs: helperURLs,
-            executionMode: host ? .host : executionMode,
+        return PrivateHeaderGeneration.RawDumping.makeInvocation(
+            executionMode: host ? .host(helper: helperURL, systemRoot: runtimeRoot) : executionMode,
             inputPath: "/System/Library/Frameworks/Foo.framework",
             stagingOutputDirectory: staging
-        ))
+        )
     }
 
     func devicesJSON(state: String) -> String {
@@ -387,22 +381,20 @@ private struct SimulatorRecoveryFixture: Sendable {
         )
     }
 
-    func generationRequest() throws -> GenerationRequest {
+    func generationPlan() throws -> PrivateHeaderGeneration.Plan {
         for name in ["Foo", "Bar"] {
             let framework = runtimeRoot.appendingPathComponent("System/Library/Frameworks/\(name).framework", isDirectory: true)
             try FileManager.default.createDirectory(at: framework, withIntermediateDirectories: true)
             try Data().write(to: framework.appendingPathComponent(name))
         }
-        return GenerationRequest(
+        return PrivateHeaderGeneration.Plan(
             source: try .init(platform: .iOS, version: "27.0", build: "24A1", metadataIsSeed: false),
             output: .init(baseDirectory: root.appendingPathComponent("Output", isDirectory: true)),
-            options: .init(
-                targetQuery: try .init(commaSeparated: "Foo,Bar"),
-                systemRoot: runtimeRoot,
-                helperURLs: helperURLs,
-                executionMode: executionMode,
-                continuation: .restart
-            )
+            targetQuery: try .init(commaSeparated: "Foo,Bar"),
+            systemRoot: runtimeRoot,
+            helperURL: helperURL,
+            simulator: simulator,
+            useSharedCache: false
         )
     }
 

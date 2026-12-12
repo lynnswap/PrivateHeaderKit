@@ -19,7 +19,7 @@ struct LogicalImagePathTests {
     )
     #expect(placement.directory.path == "/tmp/output/Applications/Sample.app/Headers")
     #expect(!parsed.options.useRuntimeFallback)
-    #expect(!parsed.options.useSharedCache)
+    #expect(parsed.options.expectedCacheUUID == nil)
     #expect(!parsed.options.recursive)
   }
 }
