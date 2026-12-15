@@ -18,8 +18,11 @@ or release publication. The publication tests use an in-memory GitHub client:
 scripts/test-release-scripts.sh
 ```
 
-CI uses the macOS 27 [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)
-with Xcode 27.1 to check macOS, iOS Simulator, watchOS Simulator, and iPhoneOS in parallel.
+In `lynns-lab/PrivateHeaderKit`, ordinary CI runs the platform checks on
+disposable `xcode-runnerkit-public` VMs with the Xcode installed at
+`/Applications/Xcode.app` (currently 27.3). Release checks use Xcode 27.1
+on the GitHub-hosted [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+Both check macOS, iOS Simulator, watchOS Simulator and iPhoneOS in parallel.
 The macOS job runs `swift test --build-system swiftbuild` in Release configuration;
 Simulator and iPhoneOS jobs compile CoreTests and the corresponding helper with
 testable imports. The iPhoneOS job is a compile check; it does not connect to a
