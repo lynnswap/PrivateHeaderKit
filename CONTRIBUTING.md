@@ -18,8 +18,11 @@ or release publication. The publication tests use an in-memory GitHub client:
 scripts/test-release-scripts.sh
 ```
 
-CI uses the macOS 27 [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)
-with Xcode 27.1 to check macOS, iOS Simulator, watchOS Simulator, and iPhoneOS in parallel.
+In `lynns-lab/PrivateHeaderKit`, ordinary CI runs the platform checks on
+disposable `xcode-runnerkit-public` VMs with the Xcode installed at
+`/Applications/Xcode.app` (currently 27.3). Release checks use Xcode 27.1
+on the GitHub-hosted [`xcode-27` runner](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+Both check macOS, iOS Simulator, watchOS Simulator and iPhoneOS in parallel.
 The macOS job runs `swift test --build-system swiftbuild` in Release configuration;
 Simulator and iPhoneOS jobs compile CoreTests and the corresponding helper with
 testable imports. The iPhoneOS job is a compile check; it does not connect to a
@@ -175,7 +178,7 @@ in a UTF-8 file, then run:
 
 ```bash
 python3 scripts/release.py start v1.2.3 \
-  --repo lynnswap/PrivateHeaderKit \
+  --repo lynns-lab/PrivateHeaderKit \
   --target <approved-full-commit-sha> \
   --notes-file /path/to/release-notes.md
 ```
@@ -186,7 +189,7 @@ become prereleases. Use the Homebrew installation command at the start of stable
 release notes once the tap is available:
 
 ```sh
-brew install lynnswap/tap/privateheaderkit
+brew install lynns-lab/tap/privateheaderkit
 ```
 
 The command creates or reuses a matching Draft Release and approved source tag,
@@ -248,14 +251,14 @@ The publication job downloads the packaging job's exact artifact ID and binds
 the transferred assets to its checksums digest. It never runs the source or
 Formula with publication credentials.
 When adopting tag archives, copy `privateheaderkit.rb` from the prepared Actions
-artifact into a reviewed `lynnswap/homebrew-tap` PR. Do this before core stable
+artifact into a reviewed `lynns-lab/homebrew-tap` PR. Do this before core stable
 publication; the previous release-asset URL cannot discover an unpublished
 release. Once the tag-archive Formula is published, the tap's Renovate job can
 propose later tag URL/checksum updates using its own `GITHUB_TOKEN`. Native update PRs start pinned read-only CI automatically. Successful bottle CI prepares
 a candidate for automatic publication; the publisher revalidates the head and
 exact tested artifact before publishing bottles and merging the Formula update. Changes to
 installation, dependencies or tests still require an explicit recipe update.
-See the [tap maintenance guide](https://github.com/lynnswap/homebrew-tap/blob/main/CONTRIBUTING.md)
+See the [tap maintenance guide](https://github.com/lynns-lab/homebrew-tap/blob/main/CONTRIBUTING.md)
 and [Homebrew packaging](Homebrew/README.md) for setup and verification.
 
 Stable releases notify the tap when the approved public source is ready. The tap
@@ -301,7 +304,7 @@ or write token remains allocated during the intervening approval/delivery wait.
 To request an immediate check after tap publication:
 
 ```sh
-gh workflow run resume-release.yml --repo lynnswap/PrivateHeaderKit --ref main
+gh workflow run resume-release.yml --repo lynns-lab/PrivateHeaderKit --ref main
 ```
 
 The preparation receipt is derived run/artifact metadata, not a separate source
@@ -353,7 +356,7 @@ remain reviewed changes to the publication policy.
 ### Tap dispatch App setup
 
 Register a private GitHub App with **Actions: read and write** and install it on
-`lynnswap/homebrew-tap` only. In this repository's `release-publish` Environment,
+`lynns-lab/homebrew-tap` only. In this repository's `release-publish` Environment,
 set `TAP_DISPATCH_APP_CLIENT_ID` as a variable and `TAP_DISPATCH_APP_PRIVATE_KEY`
 as a secret containing the App's PEM private key. No webhook or user OAuth flow
 is required. Only the approved tap-dispatch job receives the key; it runs trusted

@@ -19,7 +19,7 @@ bundled iPhoneOS helper on the peer.
 For a new installation, use [Homebrew](https://brew.sh/):
 
 ```sh
-brew install lynnswap/tap/privateheaderkit
+brew install lynns-lab/tap/privateheaderkit
 ```
 
 > [!NOTE]
@@ -27,7 +27,7 @@ brew install lynnswap/tap/privateheaderkit
 > this command once to migrate to Homebrew, even if you have already run `brew install`:
 >
 > ```sh
-> curl -fsSL https://github.com/lynnswap/PrivateHeaderKit/releases/latest/download/install.sh | sh
+> curl -fsSL https://raw.githubusercontent.com/lynns-lab/homebrew-tap/5c7f776c81e8e520a481be34e46b3935c7e8d415/scripts/install-homebrew.sh | /bin/bash -s -- privateheaderkit
 > ```
 >
 > Restart any running commands afterward. Generated headers are preserved.
@@ -66,9 +66,12 @@ PID selection and saving a Mach-O file for local analysis.
 
 ## Update a Homebrew installation
 
+For an existing installation, run `brew update` and check
+`brew list --formula --full-name`. If it still lists
+`lynnswap/tap/privateheaderkit`, use `lynnswap/tap` in the commands below.
+
 ```sh
-brew update
-brew upgrade lynnswap/tap/privateheaderkit
+brew upgrade lynns-lab/tap/privateheaderkit
 privateheaderkit --tool-version
 ```
 

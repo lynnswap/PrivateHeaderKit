@@ -17,7 +17,7 @@ SSH での生成には、接続先の SSH サーバーと `tar`、同梱の iPho
 新しくインストールする場合は、[Homebrew](https://brew.sh/) を使います。
 
 ```sh
-brew install lynnswap/tap/privateheaderkit
+brew install lynns-lab/tap/privateheaderkit
 ```
 
 > [!NOTE]
@@ -25,7 +25,7 @@ brew install lynnswap/tap/privateheaderkit
 > 次のコマンドを一度実行して Homebrew に移行してください。`brew install` を実行済みでも必要です。
 >
 > ```sh
-> curl -fsSL https://github.com/lynnswap/PrivateHeaderKit/releases/latest/download/install.sh | sh
+> curl -fsSL https://raw.githubusercontent.com/lynns-lab/homebrew-tap/5c7f776c81e8e520a481be34e46b3935c7e8d415/scripts/install-homebrew.sh | /bin/bash -s -- privateheaderkit
 > ```
 >
 > 移行後は実行中のコマンドを起動し直してください。生成済みのヘッダーは保持されます。
@@ -61,9 +61,12 @@ PID の指定と解析用 Mach-O の保存は、[アプリからの生成手順]
 
 ## Homebrew 版を更新する
 
+既存の環境では、`brew update` の後に `brew list --formula --full-name` で
+インストール済みの名前を確認します。`lynnswap/tap/privateheaderkit` と表示される場合は、
+以下のコマンドでも `lynnswap/tap` を使ってください。
+
 ```sh
-brew update
-brew upgrade lynnswap/tap/privateheaderkit
+brew upgrade lynns-lab/tap/privateheaderkit
 privateheaderkit --tool-version
 ```
 

@@ -122,25 +122,25 @@ class ReleaseTests(unittest.TestCase):
 
     def test_stable_tag_notification_starts_only_the_main_tap_workflow(self):
         github = FakeGitHub()
-        release.dispatch_tap(github, "lynnswap/swift-build", "v0.3.4")
+        release.dispatch_tap(github, "lynns-lab/swift-build", "v0.3.4")
         self.assertEqual(github.writes, [("actions/workflows/renovate.yml/dispatches", "POST",
-            dict(ref="main", inputs=dict(source_repository="lynnswap/swift-build", source_tag="v0.3.4")))])
+            dict(ref="main", inputs=dict(source_repository="lynns-lab/swift-build", source_tag="v0.3.4")))])
         self.assertIsNone(github.tag)
         self.assertIsNone(github.release)
 
     def test_prereleases_and_invalid_tags_do_not_notify_the_stable_tap(self):
         github = FakeGitHub()
-        release.dispatch_tap(github, "lynnswap/swift-build", "v0.3.5-rc.1")
+        release.dispatch_tap(github, "lynns-lab/swift-build", "v0.3.5-rc.1")
         for tag in ("custom-v0.3.4", "main", "v0.3.4\n", "v0.3.4; command"):
             with self.subTest(tag=tag), self.assertRaises((release.ReleaseError, subprocess.CalledProcessError)):
-                release.dispatch_tap(github, "lynnswap/swift-build", tag)
+                release.dispatch_tap(github, "lynns-lab/swift-build", tag)
         self.assertEqual(github.calls, [])
 
     def test_failed_notification_reports_the_remaining_tag_without_retrying(self):
         github = FakeGitHub()
         github.dispatch_error = True
         with self.assertRaisesRegex(release.ReleaseError, "Public source tag v0.3.4 remains"):
-            release.dispatch_tap(github, "lynnswap/swift-build", "v0.3.4")
+            release.dispatch_tap(github, "lynns-lab/swift-build", "v0.3.4")
         self.assertEqual(len(github.writes), 1)
 
     def test_start_creates_tag_before_dispatch_and_keeps_approved_notes(self):

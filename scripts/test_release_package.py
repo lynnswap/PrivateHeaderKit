@@ -48,7 +48,7 @@ class ReleasePackageTests(unittest.TestCase):
         return subprocess.check_output(["git", "-C", str(self.source), *args], text=True)
 
     def package(self):
-        packaging.package(self.source, self.commit, "v1.2.3", "lynnswap/PrivateHeaderKit", self.output)
+        packaging.package(self.source, self.commit, "v1.2.3", "lynns-lab/PrivateHeaderKit", self.output)
 
     def test_packages_approved_commit_instead_of_current_files(self):
         (self.source / "Package.swift").write_text("unapproved edit")
@@ -76,7 +76,7 @@ class ReleasePackageTests(unittest.TestCase):
 
     def test_public_archive_bytes_are_preserved_after_verifying_the_approved_tree(self):
         source = self.public_archive()
-        packaging.package(self.source, self.commit, "v1.2.3", "lynnswap/PrivateHeaderKit",
+        packaging.package(self.source, self.commit, "v1.2.3", "lynns-lab/PrivateHeaderKit",
                           self.output, source)
         archive = self.output / packaging.asset_names("v1.2.3")[0]
         self.assertEqual(archive.read_bytes(), source.read_bytes())
@@ -105,7 +105,7 @@ class ReleasePackageTests(unittest.TestCase):
                         output.addfile(entry, io.BytesIO(data) if entry.isfile() else None)
                 source.write_bytes(gzip.compress(changed.getvalue()))
                 with self.assertRaisesRegex(ValueError, "differs from the approved"):
-                    packaging.package(self.source, self.commit, "v1.2.3", "lynnswap/PrivateHeaderKit",
+                    packaging.package(self.source, self.commit, "v1.2.3", "lynns-lab/PrivateHeaderKit",
                                       self.output, source)
                 self.assertFalse((self.output / "privateheaderkit.rb").exists())
 
@@ -137,10 +137,10 @@ class ReleasePackageTests(unittest.TestCase):
             packaging.verify(self.output, "v1.2.3", trusted)
 
     def test_prerelease_keeps_its_full_homebrew_version(self):
-        formula = packaging.render_formula("v1.2.3-rc.1", "lynnswap/PrivateHeaderKit", "a" * 64)
+        formula = packaging.render_formula("v1.2.3-rc.1", "lynns-lab/PrivateHeaderKit", "a" * 64)
         self.assertIn('  version "1.2.3-rc.1"', formula)
         self.assertNotIn("__EXPLICIT_VERSION__", formula)
-        stable = packaging.render_formula("v1.2.3", "lynnswap/PrivateHeaderKit", "a" * 64)
+        stable = packaging.render_formula("v1.2.3", "lynns-lab/PrivateHeaderKit", "a" * 64)
         self.assertNotIn('  version "1.2.3"', stable)
 
     def test_installer_uses_the_approved_pin_and_runs_from_a_pipe(self):
