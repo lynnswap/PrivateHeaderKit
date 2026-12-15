@@ -23,7 +23,7 @@ retain isolated local Formula/bottle checks without requiring a stable tap updat
 
 ## Update the shared tap
 
-[lynnswap/homebrew-tap](https://github.com/lynnswap/homebrew-tap) owns the shared
+[lynns-lab/homebrew-tap](https://github.com/lynns-lab/homebrew-tap) owns the shared
 Formula and bottle workflows. Maintain those workflows in that repository.
 For the first update to tag archives, download the prepared Actions artifact's
 `privateheaderkit.rb`, verify it against `SHA256SUMS.txt`, and submit it under the
@@ -33,7 +33,7 @@ The previous release-asset URL requires this initial recipe migration.
 The source formula works before a bottle is published, provided the build
 requirements are installed. Enable the tap's scheduled Renovate and protected
 bottle-publication workflows as described in its
-[maintenance guide](https://github.com/lynnswap/homebrew-tap/blob/main/CONTRIBUTING.md).
+[maintenance guide](https://github.com/lynns-lab/homebrew-tap/blob/main/CONTRIBUTING.md).
 With the tag-archive Formula published, Renovate proposes later tag URL/checksum updates
 using the tap's own `GITHUB_TOKEN`; formula installation requirements still need
 an explicit update when they change.
@@ -87,7 +87,7 @@ source assets from a committed revision using a version chosen for local testing
 ```sh
 python3 scripts/package_release.py create \
   --source-root . --commit "$(git rev-parse HEAD)" \
-  --version v0.0.0-local --repo lynnswap/PrivateHeaderKit \
+  --version v0.0.0-local --repo lynns-lab/PrivateHeaderKit \
   --output-dir .build/homebrew-release
 scripts/test-homebrew.sh .build/homebrew-release --simulators
 ```

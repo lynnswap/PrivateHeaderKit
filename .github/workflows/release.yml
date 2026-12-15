@@ -150,7 +150,7 @@ jobs:
         with:
           client-id: ${{ vars.TAP_DISPATCH_APP_CLIENT_ID }}
           private-key: ${{ secrets.TAP_DISPATCH_APP_PRIVATE_KEY }}
-          owner: lynnswap
+          owner: lynns-lab
           repositories: homebrew-tap
           permission-actions: write
       - name: Start the matching stable tap update
@@ -370,9 +370,9 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          formula=lynnswap/tap/privateheaderkit
-          brew tap lynnswap/tap
-          tap_root="$(brew --repository lynnswap/tap)"
+          formula=lynns-lab/tap/privateheaderkit
+          brew tap lynns-lab/tap
+          tap_root="$(brew --repository lynns-lab/tap)"
           git -C "$tap_root" fetch origin "$TAP_SHA"
           git -C "$tap_root" checkout --detach "$TAP_SHA"
           brew trust --formula "$formula"
@@ -421,7 +421,7 @@ jobs:
             printf '[Draft release](%s)\n\n' "$RELEASE_URL"
             printf '[Verified source and Formula artifact](https://github.com/%s/actions/runs/%s/artifacts/%s)\n\n' "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$ARTIFACT_ID"
             if [[ "$TAP_REQUIRED" == true ]]; then
-              printf '[Published tap Formula](https://github.com/lynnswap/homebrew-tap/blob/%s/Formula/privateheaderkit.rb)\n\n' "$TAP_SHA"
+              printf '[Published tap Formula](https://github.com/lynns-lab/homebrew-tap/blob/%s/Formula/privateheaderkit.rb)\n\n' "$TAP_SHA"
               printf '[Installed published bottle](%s), SHA-256: <code>%s</code>\n\n' "$BOTTLE_URL" "$BOTTLE_SHA256"
               echo 'The matching public tap bottle was installed and tested successfully.'
             fi

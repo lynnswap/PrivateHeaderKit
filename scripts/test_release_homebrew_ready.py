@@ -50,7 +50,7 @@ class HomebrewReadinessTests(unittest.TestCase):
         self.expected = package_release.render_formula("v1.2.3", "example/project", self.digest)
         (self.root / "privateheaderkit.rb").write_text(self.expected)
         bottle = ('\n\n  bottle do\n'
-                  '    root_url "https://github.com/lynnswap/homebrew-tap/releases/download/privateheaderkit-1.2.3"\n'
+                  '    root_url "https://github.com/lynns-lab/homebrew-tap/releases/download/privateheaderkit-1.2.3"\n'
                   f'    sha256 cellar: :any_skip_relocation, arm64_tahoe: "{"b" * 64}"\n'
                   '  end')
         self.formula = self.expected.replace('  license "MIT"', '  license "MIT"' + bottle)
@@ -77,7 +77,7 @@ class HomebrewReadinessTests(unittest.TestCase):
             lambda t: setattr(t, "formula", t.formula.replace('  license', '  version "9.9.9"\n  license')),
             lambda t: setattr(t, "formula", self.expected),
             lambda t: setattr(t, "formula", t.formula.replace("arm64_tahoe", "arm64_sequoia")),
-            lambda t: setattr(t, "formula", t.formula.replace("lynnswap/homebrew-tap", "other/homebrew-tap")),
+            lambda t: setattr(t, "formula", t.formula.replace("lynns-lab/homebrew-tap", "other/homebrew-tap")),
             lambda t: setattr(t, "formula", t.formula.replace("releases/download/privateheaderkit-1.2.3", "releases/download/privateheaderkit-9.9.9")),
             lambda t: t.published.update(draft=True),
             lambda t: t.published.update(assets=[]),

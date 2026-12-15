@@ -1,6 +1,6 @@
 # Installation and Updates
 
-PrivateHeaderKit is distributed through the `lynnswap/tap` Homebrew Formula.
+PrivateHeaderKit is distributed through the `lynns-lab/tap` Homebrew Formula.
 Homebrew installs the public `privateheaderkit` command together with the
 private macOS, iOS Simulator, watchOS Simulator, and iPhoneOS helpers and their required
 Swift compatibility libraries.
@@ -33,7 +33,7 @@ target does not promise Homebrew installation on older systems.
 For a new installation:
 
 ```sh
-brew install lynnswap/tap/privateheaderkit
+brew install lynns-lab/tap/privateheaderkit
 privateheaderkit
 ```
 
@@ -42,7 +42,7 @@ If you used the standalone installer, complete the
 
 ```sh
 brew update
-brew upgrade lynnswap/tap/privateheaderkit
+brew upgrade lynns-lab/tap/privateheaderkit
 privateheaderkit --tool-version
 ```
 
@@ -63,7 +63,7 @@ the migration installer once. This is also needed if you have already installed
 the Homebrew Formula: `brew install` alone leaves the old command path in place.
 
 ```sh
-curl -fsSL https://github.com/lynnswap/PrivateHeaderKit/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh
 ```
 
 The installer installs or updates the Formula, checks its command, and switches
@@ -83,7 +83,7 @@ Pass the directory used by the old installer. For example, if the command was
 installed in `~/bin`:
 
 ```sh
-curl -fsSL https://github.com/lynnswap/PrivateHeaderKit/releases/latest/download/install.sh | sh -s -- --bindir "$HOME/bin"
+curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh -s -- --bindir "$HOME/bin"
 ```
 
 You can also pass the original `--prefix /path/to/prefix`, which selects its
@@ -96,7 +96,7 @@ installations in multiple locations.
 Preview the affected paths without running Homebrew or changing files:
 
 ```sh
-curl -fsSL https://github.com/lynnswap/PrivateHeaderKit/releases/latest/download/install.sh | sh -s -- --dry-run
+curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh -s -- --dry-run
 ```
 
 Add the same `--bindir` or `--prefix` when previewing a custom installation.
@@ -110,7 +110,7 @@ type -a privateheaderkit
 Use `--tool-version` to check the CLI version. The separate `--version` option
 selects the source OS version for header generation.
 
-Future updates use `brew upgrade lynnswap/tap/privateheaderkit`. The release
+Future updates use `brew upgrade lynns-lab/tap/privateheaderkit`. The release
 `install.sh` performs the one-time migration; the old `privateheaderkit-install`
 executable is no longer distributed.
 
@@ -145,5 +145,5 @@ distributions use the bundled helper.
 To build the published Formula from source under Homebrew:
 
 ```sh
-brew install --build-from-source lynnswap/tap/privateheaderkit
+brew install --build-from-source lynns-lab/tap/privateheaderkit
 ```
