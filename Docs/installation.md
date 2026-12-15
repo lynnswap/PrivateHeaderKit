@@ -30,6 +30,10 @@ target does not promise Homebrew installation on older systems.
 
 ## Install, update, and remove
 
+If you installed from `lynnswap/tap`, keep that local tap name. Run
+`brew tap --custom-remote lynnswap/tap https://github.com/lynns-lab/homebrew-tap.git`
+once, then use `lynnswap/tap` in place of `lynns-lab/tap` in the commands below.
+
 For a new installation:
 
 ```sh

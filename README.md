@@ -66,6 +66,10 @@ PID selection and saving a Mach-O file for local analysis.
 
 ## Update a Homebrew installation
 
+If you installed from `lynnswap/tap`, keep that local tap name. Run
+`brew tap --custom-remote lynnswap/tap https://github.com/lynns-lab/homebrew-tap.git`
+once, then use `lynnswap/tap` in place of `lynns-lab/tap` in the commands below.
+
 ```sh
 brew update
 brew upgrade lynns-lab/tap/privateheaderkit
