@@ -67,7 +67,7 @@ the migration installer once. This is also needed if you have already installed
 the Homebrew Formula: `brew install` alone leaves the old command path in place.
 
 ```sh
-curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/lynns-lab/homebrew-tap/5c7f776c81e8e520a481be34e46b3935c7e8d415/scripts/install-homebrew.sh | /bin/bash -s -- privateheaderkit
 ```
 
 The installer installs or updates the Formula, checks its command, and switches
@@ -87,7 +87,7 @@ Pass the directory used by the old installer. For example, if the command was
 installed in `~/bin`:
 
 ```sh
-curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh -s -- --bindir "$HOME/bin"
+curl -fsSL https://raw.githubusercontent.com/lynns-lab/homebrew-tap/5c7f776c81e8e520a481be34e46b3935c7e8d415/scripts/install-homebrew.sh | /bin/bash -s -- privateheaderkit --bindir "$HOME/bin"
 ```
 
 You can also pass the original `--prefix /path/to/prefix`, which selects its
@@ -100,7 +100,7 @@ installations in multiple locations.
 Preview the affected paths without running Homebrew or changing files:
 
 ```sh
-curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/lynns-lab/homebrew-tap/5c7f776c81e8e520a481be34e46b3935c7e8d415/scripts/install-homebrew.sh | /bin/bash -s -- privateheaderkit --dry-run
 ```
 
 Add the same `--bindir` or `--prefix` when previewing a custom installation.
@@ -114,8 +114,8 @@ type -a privateheaderkit
 Use `--tool-version` to check the CLI version. The separate `--version` option
 selects the source OS version for header generation.
 
-Future updates use `brew upgrade lynns-lab/tap/privateheaderkit`. The release
-`install.sh` performs the one-time migration; the old `privateheaderkit-install`
+Future updates use `brew upgrade lynns-lab/tap/privateheaderkit`. The tap's
+installer handles the one-time migration. The old `privateheaderkit-install`
 executable is no longer distributed.
 
 ## Build from source

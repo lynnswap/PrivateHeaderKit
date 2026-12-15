@@ -25,7 +25,7 @@ brew install lynns-lab/tap/privateheaderkit
 > 次のコマンドを一度実行して Homebrew に移行してください。`brew install` を実行済みでも必要です。
 >
 > ```sh
-> curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh
+> curl -fsSL https://raw.githubusercontent.com/lynns-lab/homebrew-tap/5c7f776c81e8e520a481be34e46b3935c7e8d415/scripts/install-homebrew.sh | /bin/bash -s -- privateheaderkit
 > ```
 >
 > 移行後は実行中のコマンドを起動し直してください。生成済みのヘッダーは保持されます。

@@ -27,7 +27,7 @@ brew install lynns-lab/tap/privateheaderkit
 > this command once to migrate to Homebrew, even if you have already run `brew install`:
 >
 > ```sh
-> curl -fsSL https://github.com/lynns-lab/PrivateHeaderKit/releases/latest/download/install.sh | sh
+> curl -fsSL https://raw.githubusercontent.com/lynns-lab/homebrew-tap/5c7f776c81e8e520a481be34e46b3935c7e8d415/scripts/install-homebrew.sh | /bin/bash -s -- privateheaderkit
 > ```
 >
 > Restart any running commands afterward. Generated headers are preserved.
