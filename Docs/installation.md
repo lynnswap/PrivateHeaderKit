@@ -114,8 +114,11 @@ type -a privateheaderkit
 Use `--tool-version` to check the CLI version. The separate `--version` option
 selects the source OS version for header generation.
 
-Future updates use `brew upgrade lynns-lab/tap/privateheaderkit`. The tap's
-installer handles the one-time migration. The old `privateheaderkit-install`
+The installer reuses `lynnswap/tap` if it is the only registered copy of
+the tap, even when you installed PrivateHeaderKit standalone. Check
+`brew list --formula --full-name` and pass the installed name to
+`brew upgrade`, either `lynnswap/tap/privateheaderkit` or
+`lynns-lab/tap/privateheaderkit`. The old `privateheaderkit-install`
 executable is no longer distributed.
 
 ## Build from source
