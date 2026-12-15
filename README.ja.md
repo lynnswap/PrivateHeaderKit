@@ -61,12 +61,11 @@ PID の指定と解析用 Mach-O の保存は、[アプリからの生成手順]
 
 ## Homebrew 版を更新する
 
-`lynnswap/tap` からインストールした場合は、手元の tap 名をそのまま使えます。
-`brew tap --custom-remote lynnswap/tap https://github.com/lynns-lab/homebrew-tap.git`
-を一度実行してから、以下のコマンドの `lynns-lab/tap` を `lynnswap/tap` に読み替えてください。
+既存の環境では、`brew update` の後に `brew list --formula --full-name` で
+インストール済みの名前を確認します。`lynnswap/tap/privateheaderkit` と表示される場合は、
+以下のコマンドでも `lynnswap/tap` を使ってください。
 
 ```sh
-brew update
 brew upgrade lynns-lab/tap/privateheaderkit
 privateheaderkit --tool-version
 ```

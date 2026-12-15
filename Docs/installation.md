@@ -30,9 +30,9 @@ target does not promise Homebrew installation on older systems.
 
 ## Install, update, and remove
 
-If you installed from `lynnswap/tap`, keep that local tap name. Run
-`brew tap --custom-remote lynnswap/tap https://github.com/lynns-lab/homebrew-tap.git`
-once, then use `lynnswap/tap` in place of `lynns-lab/tap` in the commands below.
+For an existing installation, run `brew update` and check
+`brew list --formula --full-name`. If it still lists
+`lynnswap/tap/privateheaderkit`, use `lynnswap/tap` in the commands below.
 
 For a new installation:
 
@@ -45,7 +45,6 @@ If you used the standalone installer, complete the
 [one-time migration](#move-from-the-standalone-installer) before using these update commands:
 
 ```sh
-brew update
 brew upgrade lynns-lab/tap/privateheaderkit
 privateheaderkit --tool-version
 ```
@@ -114,11 +113,9 @@ type -a privateheaderkit
 Use `--tool-version` to check the CLI version. The separate `--version` option
 selects the source OS version for header generation.
 
-The installer reuses `lynnswap/tap` if it is the only registered copy of
-the tap, even when you installed PrivateHeaderKit standalone. Check
-`brew list --formula --full-name` and pass the installed name to
-`brew upgrade`, either `lynnswap/tap/privateheaderkit` or
-`lynns-lab/tap/privateheaderkit`. The old `privateheaderkit-install`
+The installer reuses `lynnswap/tap` if it is the only registered copy of the
+tap. For subsequent upgrades, [check the installed name](#install-update-and-remove)
+after updating Homebrew. The old `privateheaderkit-install`
 executable is no longer distributed.
 
 ## Build from source
