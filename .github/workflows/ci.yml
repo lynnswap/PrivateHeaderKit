@@ -36,7 +36,7 @@ jobs:
       matrix:
         platform: [macos, ios-simulator, watchos-simulator, iphoneos]
     env:
-      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+      DEVELOPER_DIR: ${{ inputs.revision && '/Applications/Xcode_27.1.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
     steps:
       - name: Checkout workflow scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
