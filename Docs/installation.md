@@ -7,10 +7,7 @@ Swift compatibility libraries.
 
 ## Requirements
 
-- An Apple Silicon Mac running macOS 26 or later for supported Homebrew
-  distribution and CI verification. The executable deployment target remains
-  macOS 14; older systems are outside that support range rather than explicitly
-  rejected by the executable.
+- An Apple Silicon Mac running macOS 27 or later.
 - Homebrew.
 - To build from source: Swift 6.3 or later and Xcode with the iOS Simulator,
   watchOS Simulator, and iPhoneOS SDKs.
@@ -19,14 +16,8 @@ Swift compatibility libraries.
 - To generate from an iPhoneOS SSH peer: an SSH server, `tar`, and permission
   to execute the bundled helper on the peer. See [SSH generation](generation.md#iphoneos-over-ssh).
 
-The Formula requires Xcode 26.4 or later when building from source; Xcode 26.4
-includes Swift 6.3. Xcode's own [host macOS requirements](https://developer.apple.com/xcode/system-requirements)
-apply to source builds separately from the tool's runtime minimum.
-A matching Homebrew bottle avoids the source build and its toolchain requirements.
-Bottles use Homebrew's normal registration for the macOS 26 build host. If no
-matching bottle is available, Homebrew attempts a source build, which still needs
-a host OS supported by the required Xcode. Retaining the macOS 14 deployment
-target does not promise Homebrew installation on older systems.
+Homebrew uses the `arm64_golden_gate` bottle on supported systems. If no matching
+bottle is available, a source build requires Xcode 27.0 or later.
 
 ## Install, update, and remove
 

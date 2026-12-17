@@ -8,7 +8,7 @@ runtimes, or an iPhoneOS environment reachable over SSH, such as a jailbroken
 iPhone or vphone.
 
 Homebrew distribution and CI verification target Apple Silicon Macs running
-macOS 26 or later. Simulator generation also requires Xcode and the matching
+macOS 27 or later. Simulator generation also requires Xcode and the matching
 runtime. SSH generation requires an SSH server, `tar`, and permission to run the
 bundled iPhoneOS helper on the peer.
 

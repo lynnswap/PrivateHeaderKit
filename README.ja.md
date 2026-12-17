@@ -6,7 +6,7 @@ macOS・iOS・watchOS の非公開ヘッダーを生成し、シンボル名を�
 生成元には、この Mac の macOS、インストール済みのシミュレータランタイム、
 SSH で接続できる iPhoneOS 環境（脱獄した iPhone や vphone）を使います。
 
-Homebrew での配布・動作確認は、macOS 26 以降の Apple Silicon 搭載 Mac が対象です。
+Homebrew での配布・動作確認は、macOS 27 以降の Apple Silicon 搭載 Mac が対象です。
 シミュレータからの生成には、Xcode と対応するランタイムも必要です。
 SSH での生成には、接続先の SSH サーバーと `tar`、同梱の iPhoneOS helper を実行できる環境が必要です。
 

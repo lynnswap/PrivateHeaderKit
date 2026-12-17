@@ -252,10 +252,10 @@ jobs:
     name: Test prerelease Formula and installed bottle
     needs: [prepare, package-source]
     if: needs.prepare.outputs.prerelease == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:
       - name: Checkout workflow scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -325,10 +325,10 @@ jobs:
     if: >-
       always() && needs.prepare.result == 'success' && needs.package-source.result == 'success' &&
       needs.tap-status.result == 'success' && needs.tap-status.outputs.ready == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 15
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     outputs:
       required: ${{ steps.tap.outputs.required }}
       tap_sha: ${{ steps.tap.outputs.tap_sha }}
