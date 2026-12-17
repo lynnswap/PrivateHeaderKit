@@ -44,7 +44,7 @@ artifact. The publisher revalidates that candidate, uploads the local bottles,
 updates bottle metadata, and merges the Formula change automatically. It uses
 the tap's own `GITHUB_TOKEN`. The tap guide documents Actions settings and recovery.
 
-The tap builds on Apple Silicon macOS 26 with Xcode 26.6 and uses the normal
+The tap builds on Apple Silicon macOS 27 with Xcode 27.0 and uses the normal
 Homebrew bottle tag for that host. No older-OS tag substitution is performed.
 The source release's published-bottle check uses the same host environment.
 Before core stable publication, the release workflow checks the public Formula's
@@ -61,10 +61,8 @@ assets are prepared and before immediate tap dispatch. It is inherited by the
 source publisher; bottle publication has no second deployment approval. The tap's
 separate notification key requires `source-notification` approval before use.
 
-Upstream CI owns CLI/helper execution tests on macOS 26 and 27. macOS 14 remains
-the executable deployment target, but older macOS versions are outside the
-supported distribution and verification range. A successful build alone does not
-establish compatibility with an older host.
+Upstream CI verifies the CLI and helper on macOS 27, the minimum deployment
+target. Homebrew registers the corresponding Apple Silicon bottle as `arm64_golden_gate`.
 
 The prepared Formula's source URL is public before core stable publication.
 Its tap PR requires successful bottle CI and candidate verification before automatic publication.

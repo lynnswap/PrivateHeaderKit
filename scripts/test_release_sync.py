@@ -76,7 +76,7 @@ class ReleaseResumptionTests(unittest.TestCase):
         self.core = FakeCore()
         block = ('\n  bottle do\n'
                  '    root_url "https://github.com/lynns-lab/homebrew-tap/releases/download/privateheaderkit-1.2.3"\n'
-                 f'    sha256 cellar: :any_skip_relocation, arm64_tahoe: "{"b" * 64}"\n  end\n')
+                 f'    sha256 cellar: :any_skip_relocation, arm64_golden_gate: "{"b" * 64}"\n  end\n')
         self.tap = FakeTap(self.core.formula.replace('  license "MIT"', '  license "MIT"' + block))
         self.bytes_patch = patch.object(sync, "artifact_bytes", side_effect=lambda gh, artifact_id: self.core.bytes[artifact_id])
         self.tap_patch = patch.object(release, "GitHub", return_value=self.tap)

@@ -24,7 +24,7 @@ int PHKReleaseSmokeValue(void) { return 42; }
 """
 
 PLATFORMS = (
-    ("macOS", "macosx", "arm64-apple-macosx14.0", "privateheaderkit-raw-helper"),
+    ("macOS", "macosx", "arm64-apple-macosx27.0", "privateheaderkit-raw-helper"),
     ("iOS", "iphonesimulator", "arm64-apple-ios17.0-simulator", "privateheaderkit-sim-helper"),
     ("watchOS", "watchsimulator", "arm64-apple-watchos10.0-simulator", "privateheaderkit-watch-sim-helper"),
 )

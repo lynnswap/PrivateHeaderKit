@@ -89,15 +89,16 @@ jobs:
           retention-days: 1
 
   macos-compatibility:
-    name: Run built binaries on ${{ matrix.os }}
+    name: Run built binaries on macOS 27
     needs: platform-checks
-    runs-on: ${{ matrix.os }}
+    runs-on: >-
+      ${{ github.repository_id == '1146985576' && github.repository_owner_id == '350999201' &&
+          !inputs.revision && 'xcode-runnerkit-public' || 'xcode-27' }}
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, xcode-27]
     steps:
+      - name: Verify Xcode 27.3 in the public VM
+        if: runner.environment == 'self-hosted'
+        run: xcodebuild -version | grep -Fx 'Xcode 27.3'
       - name: Checkout verification scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

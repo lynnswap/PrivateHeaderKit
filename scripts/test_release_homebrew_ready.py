@@ -22,7 +22,7 @@ class FakeTap:
         self.formula = formula
         self.calls = []
         root = f"https://github.com/{self.repository}/releases/download/privateheaderkit-1.2.3"
-        name = "privateheaderkit-1.2.3.arm64_tahoe.bottle.tar.gz"
+        name = "privateheaderkit-1.2.3.arm64_golden_gate.bottle.tar.gz"
         self.published = dict(draft=False, assets=[dict(
             name=name, state="uploaded", digest="sha256:" + "b" * 64,
             browser_download_url=root + "/" + name)])
@@ -51,7 +51,7 @@ class HomebrewReadinessTests(unittest.TestCase):
         (self.root / "privateheaderkit.rb").write_text(self.expected)
         bottle = ('\n\n  bottle do\n'
                   '    root_url "https://github.com/lynns-lab/homebrew-tap/releases/download/privateheaderkit-1.2.3"\n'
-                  f'    sha256 cellar: :any_skip_relocation, arm64_tahoe: "{"b" * 64}"\n'
+                  f'    sha256 cellar: :any_skip_relocation, arm64_golden_gate: "{"b" * 64}"\n'
                   '  end')
         self.formula = self.expected.replace('  license "MIT"', '  license "MIT"' + bottle)
         self.tap = FakeTap(self.formula)
@@ -76,7 +76,7 @@ class HomebrewReadinessTests(unittest.TestCase):
             lambda t: setattr(t, "formula", t.formula.replace("example/project", "other/project")),
             lambda t: setattr(t, "formula", t.formula.replace('  license', '  version "9.9.9"\n  license')),
             lambda t: setattr(t, "formula", self.expected),
-            lambda t: setattr(t, "formula", t.formula.replace("arm64_tahoe", "arm64_sequoia")),
+            lambda t: setattr(t, "formula", t.formula.replace("arm64_golden_gate", "arm64_tahoe")),
             lambda t: setattr(t, "formula", t.formula.replace("lynns-lab/homebrew-tap", "other/homebrew-tap")),
             lambda t: setattr(t, "formula", t.formula.replace("releases/download/privateheaderkit-1.2.3", "releases/download/privateheaderkit-9.9.9")),
             lambda t: t.published.update(draft=True),
@@ -126,7 +126,7 @@ class HomebrewReadinessTests(unittest.TestCase):
         self.tap.formula = self.tap.formula.replace('  bottle do', '  bottle do\n    rebuild 1')
         self.tap.formula = self.tap.formula.replace('releases/download/privateheaderkit-1.2.3"',
                                                    'releases/download/privateheaderkit-1.2.3_2"')
-        name = "privateheaderkit-1.2.3_2.arm64_tahoe.bottle.1.tar.gz"
+        name = "privateheaderkit-1.2.3_2.arm64_golden_gate.bottle.1.tar.gz"
         self.tap.published["assets"][0].update(
             name=name, browser_download_url=f"https://github.com/{self.tap.repository}/releases/download/privateheaderkit-1.2.3_2/{name}")
         self.assertTrue(self.ready()["bottle_url"].endswith(name))

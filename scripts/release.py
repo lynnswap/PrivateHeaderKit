@@ -284,13 +284,13 @@ def verify_homebrew_ready(github, tag, release_dir):
         bottle_tag = f"privateheaderkit-{package_version}"
         if root_url != f"https://github.com/{github.repository}/releases/download/{bottle_tag}":
             raise ReleaseError("The bottle URL does not name this version in the approved tap.")
-        digests = re.findall(r'''^    sha256 [^\n]*\barm64_tahoe: ["']([0-9a-fA-F]{64})["'](?:\s+#.*)?$''',
+        digests = re.findall(r'''^    sha256 [^\n]*\barm64_golden_gate: ["']([0-9a-fA-F]{64})["'](?:\s+#.*)?$''',
                              bottle, re.MULTILINE)
         if len(digests) != 1:
-            raise ReleaseError("The public Formula has no unique macOS 26 Apple Silicon bottle checksum.")
+            raise ReleaseError("The public Formula has no unique macOS 27 Apple Silicon bottle checksum.")
         rebuild = formula_number(bottle, "rebuild", "    ")
         suffix = f".{rebuild}" if rebuild else ""
-        bottle_name = f"{bottle_tag}.arm64_tahoe.bottle{suffix}.tar.gz"
+        bottle_name = f"{bottle_tag}.arm64_golden_gate.bottle{suffix}.tar.gz"
         try:
             published = github.api("releases/tags/" + quote(bottle_tag, safe=""))
         except APIError as error:

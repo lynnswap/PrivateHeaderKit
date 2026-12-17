@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "PrivateHeaderKit",
     platforms: [
-        .macOS(.v14),
+        .macOS("27.0"),
         .iOS(.v17),
         .watchOS(.v10),
     ],

@@ -26,17 +26,15 @@ Both check macOS, iOS Simulator, watchOS Simulator and iPhoneOS in parallel.
 The macOS job runs `swift test --build-system swiftbuild` in Release configuration;
 Simulator and iPhoneOS jobs compile CoreTests and the corresponding helper with
 testable imports. The iPhoneOS job is a compile check; it does not connect to a
-physical device or vphone. CI then
-transfers the same macOS executables to Apple Silicon runners for macOS 26 and
-27 and runs the CLI, header generation, and symbol search without rebuilding.
-The host smoke test also generates a fixture through the public CLI so helper
-preparation and bundled Swift runtime libraries are exercised.
-`Package Checks` requires both the platform jobs and these execution checks to
-succeed. macOS 14 remains the deployment target; versions before macOS 26 are
-outside the supported distribution and verification range. The release workflow
-separately builds the approved source archive through its Homebrew Formula on
-macOS 26 with Xcode 26.6, matching the tap builder, and tests the installed bottle
-before publication.
+physical device or vphone. CI then runs the same macOS executables on a fresh
+Apple Silicon Mac running macOS 27. It tests the CLI, header generation and
+symbol search without rebuilding. The host smoke test also generates a fixture
+through the public CLI to exercise helper preparation and bundled Swift runtime
+libraries. `Package Checks` requires the platform and execution checks to pass.
+
+The macOS deployment target is 27.0. The release workflow builds the approved
+source archive through its Homebrew Formula on macOS 27 with Xcode 27.0,
+matching the tap builder, and tests the installed bottle before publication.
 
 Regular tests must be deterministic. Use fixture trees, injected environments,
 and stub command runners. Do not make the default suite depend on the host dyld
@@ -213,7 +211,7 @@ tag archive lets the tap build before stable publication. When adopting tag
 archives, use the prepared Formula artifact for the tap update before core
 stable publication. The verified artifact and checksums are shown in the later
 publication summary. For stable releases, a read-only job checks the matching
-public Formula/source checksum and macOS 26 Apple Silicon bottle asset, installs
+public Formula/source checksum and macOS 27 Apple Silicon bottle asset, installs
 that published bottle, checks the CLI's version and runs the Formula test and all
 macOS/iOS/watchOS helper smoke tests. The
 publisher rechecks the tested Formula and bottle identities immediately before

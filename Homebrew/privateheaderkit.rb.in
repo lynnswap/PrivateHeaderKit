@@ -6,9 +6,9 @@ __EXPLICIT_VERSION__
   sha256 "__SHA256__"
   license "MIT"
 
-  depends_on xcode: ["26.4", :build]
+  depends_on xcode: ["27.0", :build]
   depends_on arch: :arm64
-  depends_on macos: :sonoma
+  depends_on macos: :golden_gate
 
   def install
     system "scripts/build-release.sh", "--version", "v#{version}",
