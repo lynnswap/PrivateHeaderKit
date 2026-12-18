@@ -93,7 +93,7 @@ jobs:
     needs: platform-checks
     runs-on: >-
       ${{ github.repository_id == '1146985576' && github.repository_owner_id == '350999201' &&
-          !inputs.revision && 'xcode-runnerkit-public' || 'xcode-27' }}
+          'xcode-runnerkit-public' || 'xcode-27' }}
     timeout-minutes: 10
     steps:
       - name: Verify Xcode 27.3 in the public VM
@@ -121,7 +121,9 @@ jobs:
     name: Package Checks
     needs: [platform-checks, macos-compatibility]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ github.repository_id == '1146985576' && github.repository_owner_id == '350999201' &&
+          'xcode-runnerkit-public' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - name: Require all platform checks
