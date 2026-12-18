@@ -164,12 +164,21 @@ jobs:
   package-source:
     name: Package approved source and Formula
     needs: [prepare, source-tag]
-    runs-on: ubuntu-24.04
+    runs-on: xcode-runnerkit-public
     timeout-minutes: 10
     outputs:
       checksums_sha256: ${{ steps.digest.outputs.checksums_sha256 }}
       artifact_id: ${{ steps.assets.outputs.artifact-id }}
     steps:
+      - name: Set up Python 3.13 in the public VM
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o python.tar.gz \
+            'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz'
+          echo 'd48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8  python.tar.gz' | shasum -a 256 --check
+          tar -xzf python.tar.gz
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
       - name: Checkout workflow scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -197,7 +206,7 @@ jobs:
 
       - name: Record release checksums digest
         id: digest
-        run: echo "checksums_sha256=$(sha256sum release/SHA256SUMS.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+        run: echo "checksums_sha256=$(shasum -a 256 release/SHA256SUMS.txt | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload source release assets
         id: assets
@@ -221,9 +230,18 @@ jobs:
     name: Record prepared release
     needs: [prepare, source-tag, package-source]
     if: needs.prepare.outputs.prerelease == 'false'
-    runs-on: ubuntu-24.04
+    runs-on: xcode-runnerkit-public
     timeout-minutes: 5
     steps:
+      - name: Set up Python 3.13 in the public VM
+        if: runner.environment == 'self-hosted'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o python.tar.gz \
+            'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz'
+          echo 'd48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8  python.tar.gz' | shasum -a 256 --check
+          tar -xzf python.tar.gz
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}

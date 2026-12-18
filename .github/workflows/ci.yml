@@ -121,7 +121,7 @@ jobs:
     name: Package Checks
     needs: [platform-checks, macos-compatibility]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: xcode-runnerkit-public
     timeout-minutes: 5
     steps:
       - name: Require all platform checks
