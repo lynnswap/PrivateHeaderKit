@@ -164,7 +164,9 @@ jobs:
   package-source:
     name: Package approved source and Formula
     needs: [prepare, source-tag]
-    runs-on: xcode-runnerkit-public
+    runs-on: >-
+      ${{ github.repository_id == '1146985576' && github.repository_owner_id == '350999201' &&
+          'xcode-runnerkit-public' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     outputs:
       checksums_sha256: ${{ steps.digest.outputs.checksums_sha256 }}
@@ -230,7 +232,9 @@ jobs:
     name: Record prepared release
     needs: [prepare, source-tag, package-source]
     if: needs.prepare.outputs.prerelease == 'false'
-    runs-on: xcode-runnerkit-public
+    runs-on: >-
+      ${{ github.repository_id == '1146985576' && github.repository_owner_id == '350999201' &&
+          'xcode-runnerkit-public' || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - name: Set up Python 3.13 in the public VM
